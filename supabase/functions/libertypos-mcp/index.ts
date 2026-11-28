@@ -1,0 +1,106 @@
+// Ponto de entrada da função libertypos-mcp: liga o servidor MCP (mcp.ts) ao banco do Supabase.
+// Autenticação: chave secreta MCP_API_KEY no cabeçalho Authorization: Bearer <chave> (ou x-api-key).
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { type Db, type Row, tratarRequisicao } from "./mcp.ts";
+
+const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+function falhou(error: { message: string } | null) {
+  if (error) throw new Error(error.message);
+}
+
+const db: Db = {
+  async listarPedidos(f) {
+    let q = supabase.from("pedidos").select("*", { count: "exact" });
+    if (f.busca) q = q.or(`nome.ilike.%${f.busca}%,telefone.ilike.%${f.busca}%,cedula.ilike.%${f.busca}%`);
+    if (f.pais) q = q.eq("pais", f.pais);
+    if (f.status_pagamento) q = q.eq("status_pagamento", f.status_pagamento);
+    if (f.status_envio) q = q.eq("status_envio", f.status_envio);
+    if (f.status_cobranca) q = q.eq("status_cobranca", f.status_cobranca);
+    if (f.data_inicio) q = q.gte("data_entrada", f.data_inicio);
+    if (f.data_fim) q = q.lte("data_entrada", f.data_fim);
+    const inicio = (f.pagina - 1) * f.limite;
+    const { data, error, count } = await q
+      .order("data_entrada", { ascending: false })
+      .order("created_at", { ascending: false })
+      .range(inicio, inicio + f.limite - 1);
+    falhou(error);
+    return { itens: (data ?? []) as Row[], total: count ?? 0 };
+  },
+
+  async obterPedido(id) {
+    const { data, error } = await supabase.from("pedidos").select("*").eq("id", id).maybeSingle();
+    falhou(error);
+    return data as Row | null;
+  },
+
+  async pedidosParaResumo(f) {
+    const linhas: Row[] = [];
+    for (let inicio = 0; inicio < 10000; inicio += 1000) {
+      let q = supabase.from("pedidos").select("valor, valor_frete, pais, status_pagamento, status_envio, status_cobranca");
+      if (f.pais) q = q.eq("pais", f.pais);
+      if (f.data_inicio) q = q.gte("data_entrada", f.data_inicio);
+      if (f.data_fim) q = q.lte("data_entrada", f.data_fim);
+      const { data, error } = await q.order("created_at", { ascending: false }).range(inicio, inicio + 999);
+      falhou(error);
+      linhas.push(...((data ?? []) as Row[]));
+      if (!data || data.length < 1000) break;
+    }
+    return linhas;
+  },
+
+  async pedidoPorTelefone(telefone, pais) {
+    const { data, error } = await supabase
+      .from("pedidos").select("*").eq("telefone", telefone).eq("pais", pais).limit(1).maybeSingle();
+    falhou(error);
+    return data as Row | null;
+  },
+
+  async adminUserId() {
+    const { data, error } = await supabase.from("user_roles").select("user_id").eq("role", "admin").limit(1);
+    falhou(error);
+    return (data?.[0]?.user_id as string) ?? null;
+  },
+
+  async criarPedido(dados) {
+    const { data, error } = await supabase.from("pedidos").insert(dados).select("*").single();
+    falhou(error);
+    return data as Row;
+  },
+
+  async atualizarPedido(id, dados) {
+    const { data, error } = await supabase.from("pedidos").update(dados).eq("id", id).select("*").maybeSingle();
+    falhou(error);
+    return data as Row | null;
+  },
+
+  async listarSaques(f) {
+    let q = supabase.from("saques").select("id, user_id, valor, status, data_solicitacao, data_pagamento, observacoes");
+    if (f.status) q = q.eq("status", f.status);
+    const { data, error } = await q.order("data_solicitacao", { ascending: false }).limit(f.limite);
+    falhou(error);
+    return (data ?? []) as Row[];
+  },
+
+  async listarLogsWebhook(f) {
+    let q = supabase
+      .from("webhook_logs")
+      .select("created_at, webhook_type, success, status_recebido, status_mapeado, pedido_nome, matched_by, error_message");
+    if (f.apenas_erros) q = q.eq("success", false);
+    const { data, error } = await q.order("created_at", { ascending: false }).limit(f.limite);
+    falhou(error);
+    return (data ?? []) as Row[];
+  },
+
+  async registrar(log) {
+    const { error } = await supabase.from("mcp_logs").insert({
+      ferramenta: log.ferramenta,
+      argumentos: log.argumentos,
+      sucesso: log.sucesso,
+      erro: log.erro ?? null,
+    });
+    if (error) console.error("Falha ao registrar chamada MCP:", error.message);
+  },
+};
+
+Deno.serve((req) => tratarRequisicao(req, db, Deno.env.get("MCP_API_KEY")));
