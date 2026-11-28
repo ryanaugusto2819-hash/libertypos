@@ -1,4 +1,4 @@
-project_id = "gwvhvvmghkpgtiofnivo"
+project_id = "kfgrlevmfmmbkaoecuka"
 
 [functions.sync-google-sheets]
 verify_jwt = false
