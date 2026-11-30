@@ -27,7 +27,7 @@ export type StatusCobranca =
   | "pedido enviado"
   | "pedido entregue";
 
-export type PaisCode = "UY" | "BR" | "AR";
+export type PaisCode = "UY" | "BR" | "AR" | "MX";
 
 export interface Pedido {
   user_id?: string;

@@ -1,12 +1,13 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 
-export type Country = "UY" | "BR" | "AR";
+export type Country = "UY" | "BR" | "AR" | "MX";
 
 export const countryConfig: Record<Country, { label: string; flag: string; currency: string; locale: string; phonePrefix: string }> = {
   UY: { label: "Uruguai", flag: "🇺🇾", currency: "UYU", locale: "es-UY", phonePrefix: "+598" },
   BR: { label: "Brasil", flag: "🇧🇷", currency: "BRL", locale: "pt-BR", phonePrefix: "+55" },
   AR: { label: "Argentina", flag: "🇦🇷", currency: "ARS", locale: "es-AR", phonePrefix: "+54" },
+  MX: { label: "México", flag: "🇲🇽", currency: "MXN", locale: "es-MX", phonePrefix: "+52" },
 };
 
 interface CountryContextType {
