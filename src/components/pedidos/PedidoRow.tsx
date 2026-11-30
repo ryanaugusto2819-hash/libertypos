@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Pedido, StatusPagamento, StatusEnvio, StatusCobranca } from "@/types/pedido";
 import {
   formatCurrency,
+  formatValorPedido,
   formatDate,
   statusPagamentoConfig,
   statusEnvioConfig,
@@ -85,10 +86,10 @@ function PedidoRowBase({
           <div>{p.produto}</div>
           <div className="text-xs text-muted-foreground">Qtd: {p.quantidade}</div>
         </TableCell>
-        <TableCell className="text-sm font-medium text-right">{formatCurrency(p.valor)}</TableCell>
+        <TableCell className="text-sm font-medium text-right">{formatValorPedido(p.valor, p.pais)}</TableCell>
         {country === "BR" && (
           <TableCell className="text-sm font-medium text-right text-muted-foreground">
-            {p.valor_frete ? formatCurrency(p.valor_frete) : "—"}
+            {p.valor_frete ? formatValorPedido(p.valor_frete, p.pais) : "—"}
           </TableCell>
         )}
         <TableCell className="text-sm font-medium">
@@ -265,8 +266,8 @@ function PedidoRowBase({
               <div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Cédula</p><p className="font-medium font-mono">{p.cedula}</p></div>
               <div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Email</p><p className="font-medium">{p.email || "—"}</p></div>
               <div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Produto</p><p className="font-medium">{p.produto} (Qtd: {p.quantidade})</p></div>
-              <div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Valor</p><p className="font-medium">{formatCurrency(p.valor)}</p></div>
-              {p.valor_frete > 0 && (<div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Frete</p><p className="font-medium">{formatCurrency(p.valor_frete)}</p></div>)}
+              <div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Valor</p><p className="font-medium">{formatValorPedido(p.valor, p.pais)}</p></div>
+              {p.valor_frete > 0 && (<div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Frete</p><p className="font-medium">{formatValorPedido(p.valor_frete, p.pais)}</p></div>)}
               <div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Cidade / Departamento</p><p className="font-medium">{p.cidade} — {p.departamento}</p></div>
               {(p.rua || p.cep) && (
                 <div className="col-span-2">
