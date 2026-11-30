@@ -163,3 +163,17 @@ export const statusCobrancaConfig: Record<StatusCobranca, { label: string; class
 
 // Keep backward compat alias
 export const statusConfig = statusPagamentoConfig;
+
+export function formatMXN(value: number): string {
+  return new Intl.NumberFormat("es-MX", {
+    style: "currency",
+    currency: "MXN",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+// Valor de um pedido: em pesos para o México, nas regras atuais para os outros países
+export function formatValorPedido(value: number, pais?: string): string {
+  return pais === "MX" ? formatMXN(value) : formatCurrency(value);
+}
