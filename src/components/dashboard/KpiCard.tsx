@@ -1,5 +1,4 @@
-import { LucideIcon } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { LucideIcon, Info, TrendingUp, TrendingDown, Minus } from "lucide-react";
 
 interface KpiCardProps {
   title: string;
@@ -9,39 +8,16 @@ interface KpiCardProps {
   trend?: "up" | "down" | "neutral";
   variant?: "default" | "success" | "warning" | "danger" | "info";
   delay?: number;
+  hint?: string;
 }
 
-const variantConfig = {
-  default: {
-    iconBg: "linear-gradient(135deg, hsl(270 15% 55%), hsl(270 15% 40%))",
-    accent: "hsl(270 15% 55%)",
-    glow: "hsl(270 15% 55% / 0.15)",
-    bar: "hsl(270 15% 55%)",
-  },
-  success: {
-    iconBg: "linear-gradient(135deg, hsl(142 71% 50%), hsl(142 71% 35%))",
-    accent: "hsl(142 71% 45%)",
-    glow: "hsl(142 71% 45% / 0.15)",
-    bar: "hsl(142 71% 45%)",
-  },
-  warning: {
-    iconBg: "linear-gradient(135deg, hsl(38 92% 55%), hsl(38 92% 40%))",
-    accent: "hsl(38 92% 50%)",
-    glow: "hsl(38 92% 50% / 0.15)",
-    bar: "hsl(38 92% 50%)",
-  },
-  danger: {
-    iconBg: "linear-gradient(135deg, hsl(0 72% 56%), hsl(0 72% 42%))",
-    accent: "hsl(0 72% 51%)",
-    glow: "hsl(0 72% 51% / 0.15)",
-    bar: "hsl(0 72% 51%)",
-  },
-  info: {
-    iconBg: "linear-gradient(135deg, hsl(271 76% 63%), hsl(300 76% 55%))",
-    accent: "hsl(271 76% 58%)",
-    glow: "hsl(271 76% 53% / 0.15)",
-    bar: "linear-gradient(90deg, hsl(271 76% 63%), hsl(300 76% 55%))",
-  },
+// Cor do ícone (quadradinho no canto) por variante
+const iconColor: Record<NonNullable<KpiCardProps["variant"]>, string> = {
+  default: "248 14% 62%",
+  success: "152 69% 50%",
+  warning: "38 92% 52%",
+  danger: "0 84% 60%",
+  info: "258 90% 66%",
 };
 
 export function KpiCard({
@@ -52,96 +28,52 @@ export function KpiCard({
   trend = "neutral",
   variant = "default",
   delay = 0,
+  hint,
 }: KpiCardProps) {
-  const config = variantConfig[variant];
+  const c = iconColor[variant];
+
+  const badgeColor =
+    trend === "up" ? "152 69% 50%" : trend === "down" ? "0 84% 60%" : "248 14% 62%";
+  const TrendIcon = trend === "up" ? TrendingUp : trend === "down" ? TrendingDown : Minus;
 
   return (
     <div
-      className="animate-fade-in relative rounded-2xl overflow-hidden"
-      style={{
-        animationDelay: `${delay}ms`,
-        background: "hsl(var(--card))",
-        border: "1px solid hsl(var(--border) / 0.7)",
-        boxShadow: `0 4px 24px -4px ${config.glow}, 0 1px 4px hsl(0 0% 0% / 0.04)`,
-      }}
+      className="panel animate-fade-in p-4 flex flex-col justify-between min-h-[112px] transition-colors hover:border-primary/40"
+      style={{ animationDelay: `${delay}ms` }}
     >
-      {/* Top accent line */}
-      <div
-        className="absolute top-0 left-0 right-0 h-[3px]"
-        style={{ background: config.iconBg }}
-      />
-
-      {/* Decorative glow in corner */}
-      <div
-        className="absolute top-0 right-0 w-24 h-24 rounded-full pointer-events-none"
-        style={{
-          background: `radial-gradient(circle, ${config.glow} 0%, transparent 70%)`,
-          transform: "translate(30%, -30%)",
-        }}
-      />
-
-      <div className="p-5 pt-6">
-        <div className="flex items-start justify-between mb-4">
-          {/* Icon */}
-          <div
-            className="h-11 w-11 rounded-xl flex items-center justify-center shadow-lg"
-            style={{ background: config.iconBg }}
-          >
-            <Icon className="h-5 w-5 text-white" />
-          </div>
-
-          {/* Trend badge */}
-          {percentage !== undefined && (
-            <span
-              className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
-              style={{
-                background: trend === "up"
-                  ? "hsl(142 71% 45% / 0.12)"
-                  : trend === "down"
-                  ? "hsl(0 72% 51% / 0.12)"
-                  : "hsl(var(--muted))",
-                color: trend === "up"
-                  ? "hsl(142 71% 40%)"
-                  : trend === "down"
-                  ? "hsl(0 72% 51%)"
-                  : "hsl(var(--muted-foreground))",
-              }}
-            >
-              {trend === "up" ? "↑" : trend === "down" ? "↓" : "→"} {percentage}%
-            </span>
-          )}
+      <div className="flex items-start justify-between">
+        <div
+          className="h-7 w-7 rounded-md flex items-center justify-center"
+          style={{ background: `hsl(${c} / 0.14)`, color: `hsl(${c})` }}
+        >
+          <Icon className="h-3.5 w-3.5" />
         </div>
 
-        {/* Value */}
-        <p
-          className="text-3xl font-black tracking-tight leading-none mb-1"
-          style={{ color: "hsl(var(--card-foreground))" }}
-        >
-          {value}
-        </p>
-
-        {/* Title */}
-        <p className="text-xs font-medium uppercase tracking-widest mt-2" style={{ color: "hsl(var(--muted-foreground))" }}>
-          {title}
-        </p>
-
-        {/* Progress bar */}
         {percentage !== undefined && (
-          <div className="mt-4">
-            <div
-              className="h-1 rounded-full overflow-hidden"
-              style={{ background: "hsl(var(--border))" }}
-            >
-              <div
-                className="h-full rounded-full transition-all duration-700"
-                style={{
-                  width: `${Math.min(percentage, 100)}%`,
-                  background: config.iconBg,
-                }}
-              />
-            </div>
-          </div>
+          <span
+            className="delta-badge"
+            style={{
+              background: `hsl(${badgeColor} / 0.12)`,
+              color: `hsl(${badgeColor})`,
+              border: `1px solid hsl(${badgeColor} / 0.35)`,
+            }}
+          >
+            <TrendIcon className="h-2.5 w-2.5" />
+            {percentage}%
+          </span>
         )}
+      </div>
+
+      <div className="mt-3 flex items-end justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-xl font-bold tracking-tight leading-none text-card-foreground truncate">
+            {value}
+          </p>
+          <p className="text-[11px] font-medium mt-1.5 text-muted-foreground truncate">{title}</p>
+        </div>
+        <span title={hint ?? (percentage !== undefined ? `${percentage}% do total de pedidos do período` : title)}>
+          <Info className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
+        </span>
       </div>
     </div>
   );

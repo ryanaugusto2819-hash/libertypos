@@ -3,97 +3,64 @@ import { AppSidebar } from "@/components/AppSidebar";
 import { CountrySelector } from "@/components/CountrySelector";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCountry, countryConfig } from "@/contexts/CountryContext";
-import { Button } from "@/components/ui/button";
-import { LogOut, RefreshCw } from "lucide-react";
+import { RefreshCw, Sun, Sunrise, Moon } from "lucide-react";
+
+function saudacao() {
+  const h = Number(
+    new Intl.DateTimeFormat("pt-BR", { hour: "numeric", hour12: false, timeZone: "America/Sao_Paulo" }).format(new Date())
+  );
+  if (h >= 5 && h < 12) return { texto: "Bom dia", Icon: Sunrise };
+  if (h >= 12 && h < 18) return { texto: "Boa tarde", Icon: Sun };
+  return { texto: "Boa noite", Icon: Moon };
+}
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
-  const { displayName, role, isAdmin, signOut } = useAuth();
+  const { displayName, role, isAdmin } = useAuth();
   const { country, isCountryLocked } = useCountry();
+  const { texto, Icon } = saudacao();
+  const primeiroNome = (displayName || "").split(" ")[0];
 
   return (
     <SidebarProvider>
-      <div className="min-h-screen flex w-full">
+      <div className="min-h-screen flex w-full bg-background">
         <AppSidebar />
         <div className="flex-1 flex flex-col min-w-0">
+          <main className="flex-1 p-3 md:p-5 overflow-auto space-y-4">
+            {/* Cabeçalho com saudação */}
+            <header className="panel px-4 py-3.5 flex items-center gap-3">
+              <SidebarTrigger className="h-8 w-8 rounded-md text-muted-foreground hover:text-foreground shrink-0" />
 
-          {/* Header */}
-          <header
-            className="h-14 flex items-center px-4 sticky top-0 z-10"
-            style={{
-              background: "hsl(var(--card) / 0.8)",
-              backdropFilter: "blur(16px)",
-              borderBottom: "1px solid hsl(var(--border) / 0.6)",
-            }}
-          >
-            {/* Purple top line */}
-            <div
-              className="absolute top-0 left-0 right-0 h-[2px] pointer-events-none"
-              style={{
-                background: "linear-gradient(90deg, hsl(271 76% 53%), hsl(300 76% 55%) 60%, transparent)",
-              }}
-            />
-
-            <SidebarTrigger
-              className="mr-3 h-8 w-8 rounded-lg transition-all duration-200"
-              style={{ color: "hsl(var(--muted-foreground))" }}
-            />
-
-            <div className="flex-1" />
-
-            <div className="flex items-center gap-2">
-              {isAdmin && !isCountryLocked && <CountrySelector />}
-              {isAdmin && isCountryLocked && (
-                <span className="px-3 py-1.5 rounded-xl border-2 border-primary/30 font-bold text-sm">
+              <div className="min-w-0 flex-1">
+                <h1 className="text-base md:text-lg font-bold text-foreground flex items-center gap-2 truncate">
+                  {texto}{primeiroNome ? `, ${primeiroNome}` : ""}!
+                  <Icon className="h-4 w-4 text-warning shrink-0" />
+                </h1>
+                <p className="text-xs text-muted-foreground truncate">
+                  Operação <span className="font-semibold text-primary">Group Liberty</span>
+                  {" • "}
                   {countryConfig[country].flag} {countryConfig[country].label}
-                </span>
-              )}
-
-              {/* Divider */}
-              <div className="hidden sm:block h-6 w-px mx-1" style={{ background: "hsl(var(--border))" }} />
-
-              {/* User info */}
-              <div className="hidden sm:flex items-center gap-2.5">
-                <div className="text-right">
-                  <p className="text-xs font-semibold leading-none" style={{ color: "hsl(var(--foreground))" }}>
-                    {displayName}
-                  </p>
-                </div>
-                <div
-                  className="h-7 px-2.5 rounded-lg flex items-center text-[10px] font-bold uppercase tracking-widest"
-                  style={{
-                    background: "linear-gradient(135deg, hsl(271 76% 53% / 0.15), hsl(300 76% 55% / 0.15))",
-                    color: "hsl(271 76% 65%)",
-                    border: "1px solid hsl(271 76% 53% / 0.2)",
-                  }}
-                >
-                  {role}
-                </div>
+                  {" • "}
+                  <span className="uppercase tracking-wider">{role}</span>
+                </p>
               </div>
 
-              {/* Divider */}
-              <div className="h-6 w-px mx-1" style={{ background: "hsl(var(--border))" }} />
+              <div className="flex items-center gap-2 shrink-0">
+                {isAdmin && !isCountryLocked && <CountrySelector />}
+                {isAdmin && isCountryLocked && (
+                  <span className="px-3 py-1.5 rounded-lg border border-primary/40 text-primary font-semibold text-xs">
+                    {countryConfig[country].flag} {countryConfig[country].label}
+                  </span>
+                )}
+                <button
+                  onClick={() => window.location.reload()}
+                  title="Atualizar"
+                  className="h-9 w-9 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </header>
 
-              <button
-                onClick={() => window.location.reload()}
-                title="Atualizar"
-                className="h-8 w-8 rounded-lg flex items-center justify-center transition-all duration-200 hover:bg-accent"
-                style={{ color: "hsl(var(--muted-foreground))" }}
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-              </button>
-
-              <button
-                onClick={signOut}
-                title="Sair"
-                className="h-8 w-8 rounded-lg flex items-center justify-center transition-all duration-200 hover:bg-destructive/10 hover:text-destructive"
-                style={{ color: "hsl(var(--muted-foreground))" }}
-              >
-                <LogOut className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </header>
-
-          <main className="flex-1 p-4 md:p-6 overflow-auto">
             {children}
           </main>
         </div>
