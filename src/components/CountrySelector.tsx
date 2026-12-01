@@ -13,7 +13,7 @@ export function CountrySelector() {
 
   return (
     <Select value={country} onValueChange={(v) => setCountry(v as Country)}>
-      <SelectTrigger className="w-40 h-9 rounded-xl border-2 border-primary/30 font-bold text-sm">
+      <SelectTrigger className="w-36 h-9 rounded-lg border border-border bg-background/40 font-semibold text-xs">
         <SelectValue>
           {countryConfig[country].flag} {countryConfig[country].label}
         </SelectValue>

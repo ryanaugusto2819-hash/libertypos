@@ -43,7 +43,7 @@
     --input: 270 12% 88%;
     --ring: 271 76% 53%;
 
-    --radius: 0.75rem;
+    --radius: 0.625rem;
 
     --sidebar-background: 258 38% 7%;
     --sidebar-foreground: 270 18% 88%;
@@ -57,52 +57,52 @@
   }
 
   .dark {
-    --background: 258 38% 5%;
-    --foreground: 270 18% 92%;
+    --background: 246 42% 7%;
+    --foreground: 250 30% 96%;
 
-    --card: 258 35% 8%;
-    --card-foreground: 270 18% 92%;
+    --card: 248 38% 11%;
+    --card-foreground: 250 30% 96%;
 
-    --popover: 258 35% 9%;
-    --popover-foreground: 270 18% 92%;
+    --popover: 248 38% 12%;
+    --popover-foreground: 250 30% 96%;
 
-    --primary: 271 76% 63%;
+    --primary: 258 90% 66%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 258 32% 13%;
-    --secondary-foreground: 270 18% 92%;
+    --secondary: 248 32% 16%;
+    --secondary-foreground: 250 30% 96%;
 
-    --muted: 258 32% 13%;
-    --muted-foreground: 270 12% 55%;
+    --muted: 248 32% 15%;
+    --muted-foreground: 248 14% 62%;
 
-    --accent: 258 32% 14%;
-    --accent-foreground: 270 18% 92%;
+    --accent: 248 32% 17%;
+    --accent-foreground: 250 30% 96%;
 
-    --destructive: 0 62% 42%;
+    --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
 
-    --success: 142 71% 45%;
+    --success: 152 69% 50%;
     --success-foreground: 0 0% 100%;
 
-    --warning: 38 92% 50%;
+    --warning: 38 92% 52%;
     --warning-foreground: 0 0% 100%;
 
-    --info: 271 76% 63%;
+    --info: 258 90% 66%;
     --info-foreground: 0 0% 100%;
 
-    --border: 258 32% 14%;
-    --input: 258 32% 14%;
-    --ring: 271 76% 63%;
+    --border: 249 30% 19%;
+    --input: 249 30% 19%;
+    --ring: 258 90% 66%;
 
-    --sidebar-background: 258 38% 5%;
-    --sidebar-foreground: 270 18% 88%;
-    --sidebar-primary: 271 76% 63%;
+    --sidebar-background: 247 44% 8%;
+    --sidebar-foreground: 250 25% 90%;
+    --sidebar-primary: 258 90% 66%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 258 32% 11%;
-    --sidebar-accent-foreground: 270 18% 88%;
-    --sidebar-border: 258 32% 11%;
-    --sidebar-ring: 271 76% 63%;
-    --sidebar-muted: 270 12% 42%;
+    --sidebar-accent: 248 34% 14%;
+    --sidebar-accent-foreground: 250 30% 96%;
+    --sidebar-border: 249 30% 16%;
+    --sidebar-ring: 258 90% 66%;
+    --sidebar-muted: 248 14% 52%;
   }
 }
 
@@ -145,6 +145,25 @@
 
   .status-sent {
     @apply bg-primary/10 text-primary font-medium;
+  }
+
+  /* Painel (estilo cartão escuro com borda) */
+  .panel {
+    background: hsl(var(--card));
+    border: 1px solid hsl(var(--border));
+    border-radius: 0.75rem;
+  }
+
+  /* Item ativo do menu lateral */
+  .liberty-nav-active {
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground)) !important;
+    box-shadow: 0 4px 16px -4px hsl(var(--primary) / 0.6);
+  }
+
+  /* Selo de variação (verde/vermelho) */
+  .delta-badge {
+    @apply inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-bold;
   }
 
   /* Glass card */

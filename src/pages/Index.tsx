@@ -207,82 +207,85 @@ const Dashboard = () => {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Visão geral dos pedidos e faturamento
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 mr-2">
-            <Button
-              size="sm"
-              variant={dateField === "data_entrada" ? "default" : "outline"}
-              onClick={() => setDateField("data_entrada")}
-              className="text-xs"
+    <div className="space-y-4">
+      {/* Barra de filtros */}
+      <div className="panel p-2.5 flex flex-wrap items-center gap-2">
+        {/* Alternador Data Entrada / Data Pagamento */}
+        <div className="flex items-center rounded-lg bg-background/60 border border-border p-0.5">
+          {([
+            ["data_entrada", "Data Entrada"],
+            ["data_pagamento", "Data Pagamento"],
+          ] as [DateField, string][]).map(([field, label]) => (
+            <button
+              key={field}
+              onClick={() => setDateField(field)}
+              className={cn(
+                "px-3 h-8 rounded-md text-xs font-semibold transition-colors",
+                dateField === field
+                  ? "bg-primary text-primary-foreground shadow"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
             >
-              Data Entrada
-            </Button>
-            <Button
-              size="sm"
-              variant={dateField === "data_pagamento" ? "default" : "outline"}
-              onClick={() => setDateField("data_pagamento")}
-              className="text-xs"
-            >
-              Data Pagamento
-            </Button>
-          </div>
-          <OwnerFilter value={ownerFilter} onChange={setOwnerFilter} />
-          <Select value={produtoFilter} onValueChange={setProdutoFilter}>
-            <SelectTrigger className="w-40 h-9 text-xs">
-              <Package className="h-3.5 w-3.5 mr-1.5" />
-              <SelectValue placeholder="Produto" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todos os produtos</SelectItem>
-              {produtosUnicos.map((p) => (
-                <SelectItem key={p} value={p}>{p}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {(["hoje", "ontem", "7", "15", "30"] as FilterOption[]).map((opt) => (
-            <Button
-              key={opt}
-              size="sm"
-              variant={activeFilter === opt ? "default" : "outline"}
-              onClick={() => setActiveFilter(opt)}
-              className="text-xs"
-            >
-              {filterLabels[opt]}
-            </Button>
+              {label}
+            </button>
           ))}
+        </div>
+
+        {/* Período */}
+        <Select
+          value={activeFilter}
+          onValueChange={(v) => setActiveFilter(v as FilterOption)}
+        >
+          <SelectTrigger className="w-40 h-9 text-xs bg-background/40">
+            <CalendarIcon className="h-3.5 w-3.5 mr-1.5" />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {(Object.keys(filterLabels) as FilterOption[]).map((opt) => (
+              <SelectItem key={opt} value={opt}>{filterLabels[opt]}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {activeFilter === "custom" && (
           <Popover>
             <PopoverTrigger asChild>
-              <Button
-                size="sm"
-                variant={activeFilter === "custom" ? "default" : "outline"}
-                onClick={() => setActiveFilter("custom")}
-                className="text-xs gap-1"
-              >
+              <Button size="sm" variant="outline" className="h-9 text-xs gap-1 bg-background/40">
                 <CalendarIcon className="h-3 w-3" />
-                {activeFilter === "custom" && customStart && customEnd
+                {customStart && customEnd
                   ? `${format(customStart, "dd/MM")} - ${format(customEnd, "dd/MM")}`
-                  : "Personalizado"}
+                  : "Escolher datas"}
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-auto p-4 space-y-3" align="end">
+            <PopoverContent className="w-auto p-4 space-y-3" align="start">
               <p className="text-xs font-medium text-muted-foreground">Data Início</p>
-              <Calendar mode="single" selected={customStart} onSelect={(date) => { setCustomStart(date); setActiveFilter("custom"); }} initialFocus className={cn("p-3 pointer-events-auto")} />
+              <Calendar mode="single" selected={customStart} onSelect={(date) => setCustomStart(date)} initialFocus className={cn("p-3 pointer-events-auto")} />
               <p className="text-xs font-medium text-muted-foreground">Data Fim</p>
-              <Calendar mode="single" selected={customEnd} onSelect={(date) => { setCustomEnd(date); setActiveFilter("custom"); }} className={cn("p-3 pointer-events-auto")} />
+              <Calendar mode="single" selected={customEnd} onSelect={(date) => setCustomEnd(date)} className={cn("p-3 pointer-events-auto")} />
             </PopoverContent>
           </Popover>
-        </div>
+        )}
+
+        {/* Produto */}
+        <Select value={produtoFilter} onValueChange={setProdutoFilter}>
+          <SelectTrigger className="w-44 h-9 text-xs bg-background/40">
+            <Package className="h-3.5 w-3.5 mr-1.5" />
+            <SelectValue placeholder="Produto" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos os produtos</SelectItem>
+            {produtosUnicos.map((p) => (
+              <SelectItem key={p} value={p}>{p}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <div className="flex-1" />
+
+        <OwnerFilter value={ownerFilter} onChange={setOwnerFilter} />
       </div>
 
-<div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
         <KpiCard title="Pedidos Pagos" value={pagos.length} percentage={total ? Math.round((pagos.length / total) * 100) : 0} icon={CheckCircle2} variant="success" trend="up" delay={0} />
         <KpiCard title="Pedidos Retirados" value={retirados.length} percentage={total ? Math.round((retirados.length / total) * 100) : 0} icon={Truck} variant="warning" trend="neutral" delay={100} />
         <KpiCard title="Pedidos Enviados" value={enviados.length} percentage={total ? Math.round((enviados.length / total) * 100) : 0} icon={Send} variant="info" trend="up" delay={200} />
@@ -290,7 +293,7 @@ const Dashboard = () => {
         <KpiCard title="A Retirar" value={aRetirar.length} percentage={total ? Math.round((aRetirar.length / total) * 100) : 0} icon={AlertTriangle} variant="danger" trend="down" delay={300} />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         <FinanceCard title="Total Recebido" value={formatCurrency(totalRecebido)} subtitle={`${pagos.length} pedidos pagos`} icon={Wallet} variant="received" delay={200} />
         <FinanceCard title="Total a Receber" value={formatCurrency(totalAReceber)} subtitle={`${total - pagos.length} pedidos pendentes`} icon={DollarSign} variant="pending" delay={300} />
         <FinanceCard title="Receita Agendada (Faturamento)" value={formatCurrency(totalFaturamento)} subtitle={`${total} pedidos no período`} icon={CalendarClock} variant="scheduled" delay={400} />
@@ -298,7 +301,7 @@ const Dashboard = () => {
       </div>
 
       {country === "BR" && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <FinanceCard title="Total Recebido via PIX" value={formatCurrency(totalPix)} subtitle={`${pagosPix.length} pedidos pagos`} icon={QrCode} variant="pix" delay={500} />
           <FinanceCard title="Total Recebido via Cartão" value={formatCurrency(totalCartao)} subtitle={`${pagosCartao.length} pedidos pagos`} icon={CreditCard} variant="cartao" delay={600} />
           <FinanceCard title="Total Recebido via Boleto" value={formatCurrency(totalBoleto)} subtitle={`${pagosBoleto.length} pedidos pagos`} icon={FileText} variant="boleto" delay={700} />
@@ -307,14 +310,14 @@ const Dashboard = () => {
 
       {country === "BR" && (
         <div className="flex gap-3">
-          <div className="rounded-2xl border border-primary/20 bg-card px-5 py-3 flex items-center gap-3 shadow-md">
+          <div className="panel px-4 py-3 flex items-center gap-3">
             <PackageCheck className="h-4 w-4 text-primary" />
             <div>
               <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Total Frete</p>
               <p className="text-sm font-bold text-foreground">{formatCurrency(totalFrete)}</p>
             </div>
           </div>
-          <div className="rounded-2xl border border-primary/20 bg-card px-5 py-3 flex items-center gap-3 shadow-md">
+          <div className="panel px-4 py-3 flex items-center gap-3">
             <PackageCheck className="h-4 w-4 text-primary" />
             <div>
               <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Custo Produtos</p>
