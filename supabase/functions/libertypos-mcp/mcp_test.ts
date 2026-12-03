@@ -125,7 +125,7 @@ Deno.test("validações viram erro da ferramenta, não exceção", async () => {
   igual((await call("ferramenta_x", {})).corpo.error.code, -32602, "ferramenta desconhecida");
 });
 
-Deno.test("superfrete: cotar, prévia sem confirmar, gerar e cancelar com confirmação", async () => {
+Deno.test("superfrete: cotar, gerar e cancelar direto (sem trava de confirmação)", async () => {
   const { db, geradas, canceladas, logs } = bancoFalso();
   const call = (name: string, args: Row) => chamar(db, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
   const id = (await call("criar_pedido", { nome: "Ana Souza", pais: "BR" })).corpo.result.structuredContent.pedido.id;
@@ -135,24 +135,18 @@ Deno.test("superfrete: cotar, prévia sem confirmar, gerar e cancelar com confir
   const cot = await call("cotar_frete", { id });
   igual(cot.corpo.result.structuredContent.cotacoes[0], { servico: "1", nome: "Correios PAC", preco: 30.62, prazo_dias: 9 }, "cotação");
 
-  const previa = await call("gerar_etiqueta", { id, servico: "1" });
-  igual(previa.corpo.result.structuredContent.previa, true, "prévia sem confirmar");
-  igual(geradas.length, 0, "nada gerado sem confirmar");
-
-  const indisponivel = await call("gerar_etiqueta", { id, servico: "33" });
-  igual(indisponivel.corpo.result.isError, true, "serviço indisponível");
-
-  const ok = await call("gerar_etiqueta", { id, servico: "1", confirmar: true });
-  igual(ok.corpo.result.structuredContent.gerada, true, "gerou com confirmar");
+  const ok = await call("gerar_etiqueta", { id, servico: "1" });
+  igual(ok.corpo.result.structuredContent.gerada, true, "gerou direto");
   igual(geradas, [{ id, servico: "1" }], "uma etiqueta gerada");
 
-  igual((await call("cancelar_etiqueta", { id })).corpo.result.isError, true, "cancelar exige confirmar");
-  igual(canceladas.length, 0, "nada cancelado sem confirmar");
-  igual((await call("cancelar_etiqueta", { id, confirmar: true })).corpo.result.structuredContent.ok, true, "cancelou");
+  const antigo = await call("gerar_etiqueta", { id, servico: "1", confirmar: true });
+  igual(antigo.corpo.result.isError, false, "confirmar antigo é ignorado, não quebra");
+  igual((await call("cancelar_etiqueta", { id })).corpo.result.structuredContent.ok, true, "cancelou direto");
+  igual(canceladas, [id], "um cancelamento");
 
   const erro = await call("cotar_frete", { id: "00000000-0000-0000-0000-000000000999" });
   igual(erro.corpo.result.content[0].text, "Pedido não encontrado.", "erro amigável, sem 'Erro interno'");
 
   igual((await call("atualizar_rastreio", { id })).corpo.result.structuredContent.codigo_rastreamento, "AA123BR", "rastreio");
-  igual(logs.filter((l) => ["gerar_etiqueta", "cancelar_etiqueta"].includes(l.ferramenta as string)).length, 5, "escritas registradas (prévias e recusas também)");
+  igual(logs.filter((l) => ["gerar_etiqueta", "cancelar_etiqueta"].includes(l.ferramenta as string)).length, 3, "escritas registradas (2 gerar + 1 cancelar)");
 });
