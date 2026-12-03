@@ -158,7 +158,7 @@ export default function SuperFreteConfig() {
             <div>
               <p className="font-semibold text-sm">Medidas dos produtos</p>
               <p className="text-xs text-muted-foreground">
-                Medidas de <b>1 unidade embalada</b>. Para pedidos com mais unidades a SuperFrete calcula a caixa sozinha.
+                Medidas da <b>caixa pronta para envio</b>. A mesma caixa é usada em qualquer quantidade.
                 {pendentes > 0 && <span className="text-warning font-semibold"> · {pendentes} produto(s) sem medida salva</span>}
               </p>
             </div>

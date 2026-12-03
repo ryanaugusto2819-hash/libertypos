@@ -102,8 +102,9 @@ async function produtosDoPedido(p: Record<string, any>) {
   return {
     medidas: data,
     qtd,
+    // Caixa sempre a mesma, independente da quantidade do pedido
     products: [{
-      quantity: qtd,
+      quantity: 1,
       height: Number(data.altura), width: Number(data.largura),
       length: Number(data.comprimento), weight: Number(data.peso),
     }],
