@@ -56,7 +56,7 @@ const Financeiro = () => {
     setLoading(true);
     try {
       const [{ data: pedidosData }, { data: saquesData }] = await Promise.all([
-        supabase.from("pedidos").select("*").eq("user_id", user.id).eq("pais", "AR"),
+        supabase.from("pedidos").select("*").eq("user_id", user.id).eq("pais", "BR"),
         supabase
           .from("saques")
           .select("*")

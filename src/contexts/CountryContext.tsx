@@ -10,6 +10,11 @@ export const countryConfig: Record<Country, { label: string; flag: string; curre
   MX: { label: "México", flag: "🇲🇽", currency: "MXN", locale: "es-MX", phonePrefix: "+52" },
 };
 
+/** Países que aparecem no painel (os outros continuam no código, mas ficam ocultos). */
+export const PAISES_ATIVOS: Country[] = ["BR", "MX"];
+const PADRAO: Country = "BR";
+const ativo = (c?: string | null): c is Country => !!c && (PAISES_ATIVOS as string[]).includes(c);
+
 interface CountryContextType {
   country: Country;
   setCountry: (c: Country) => void;
@@ -22,25 +27,25 @@ const CountryContext = createContext<CountryContextType | undefined>(undefined);
 export function CountryProvider({ children }: { children: ReactNode }) {
   const { isAdmin, countryLock, loading } = useAuth();
 
-  const [country, setCountry] = useState<Country>("UY");
+  const [country, setCountry] = useState<Country>(PADRAO);
 
-  const isCountryLocked = !!countryLock;
+  const isCountryLocked = ativo(countryLock);
 
   // Set country based on role and country_lock once auth is loaded
   useEffect(() => {
     if (loading) return;
-    if (countryLock && countryConfig[countryLock as Country]) {
-      setCountry(countryLock as Country);
+    if (ativo(countryLock)) {
+      setCountry(countryLock);
     } else if (!isAdmin) {
-      setCountry("AR");
+      setCountry(PADRAO);
     } else {
-      const saved = localStorage.getItem("selected-country") as Country;
-      setCountry(saved && countryConfig[saved] ? saved : "UY");
+      const saved = localStorage.getItem("selected-country");
+      setCountry(ativo(saved) ? saved : PADRAO);
     }
   }, [loading, isAdmin, countryLock]);
 
   const handleSetCountry = (c: Country) => {
-    if (isCountryLocked || !isAdmin) return;
+    if (isCountryLocked || !isAdmin || !ativo(c)) return;
     setCountry(c);
     localStorage.setItem("selected-country", c);
   };

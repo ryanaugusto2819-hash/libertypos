@@ -1,4 +1,4 @@
-import { useCountry, countryConfig, Country } from "@/contexts/CountryContext";
+import { useCountry, countryConfig, Country, PAISES_ATIVOS } from "@/contexts/CountryContext";
 import {
   Select,
   SelectContent,
@@ -9,7 +9,7 @@ import {
 
 export function CountrySelector() {
   const { country, setCountry } = useCountry();
-  const entries = Object.entries(countryConfig) as [Country, typeof countryConfig[Country]][];
+  const entries = PAISES_ATIVOS.map((c) => [c, countryConfig[c]] as [Country, typeof countryConfig[Country]]);
 
   return (
     <Select value={country} onValueChange={(v) => setCountry(v as Country)}>
