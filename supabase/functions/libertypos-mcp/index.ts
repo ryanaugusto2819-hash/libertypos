@@ -2,6 +2,7 @@
 // Autenticação: chave secreta MCP_API_KEY no cabeçalho Authorization: Bearer <chave> (ou x-api-key).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { type Db, type Row, tratarRequisicao } from "./mcp.ts";
+import * as sf from "./sf_core.ts";
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
@@ -100,6 +101,14 @@ const db: Db = {
       erro: log.erro ?? null,
     });
     if (error) console.error("Falha ao registrar chamada MCP:", error.message);
+  },
+
+  frete: {
+    saldo: () => sf.saldo(),
+    cotar: async (id) => (await sf.cotar(await sf.carregaPedido(id))) as Row[],
+    gerarEtiqueta: async (id, servico) => (await sf.gerarEtiqueta(await sf.carregaPedido(id), servico)) as Row,
+    cancelar: async (id, motivo) => (await sf.cancelar(await sf.carregaPedido(id), motivo)) as Row,
+    atualizar: async (id) => (await sf.atualizar(await sf.carregaPedido(id))) as Row,
   },
 };
 

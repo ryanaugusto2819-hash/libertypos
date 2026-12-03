@@ -8,6 +8,8 @@ const ADMIN = "11111111-1111-1111-1111-111111111111";
 function bancoFalso() {
   const pedidos: Row[] = [];
   const logs: Row[] = [];
+  const geradas: Row[] = [];
+  const canceladas: string[] = [];
   let n = 0;
   const db: Db = {
     async listarPedidos(f) {
@@ -36,8 +38,24 @@ function bancoFalso() {
     async listarSaques() { return []; },
     async listarLogsWebhook() { return []; },
     async registrar(l) { logs.push(l as Row); },
+    frete: {
+      async saldo() { return { saldo: 50, origem: { postal_code: "32400970" } }; },
+      async cotar(id) {
+        if (!pedidos.find((p) => p.id === id)) throw new Error("Pedido não encontrado.");
+        return [
+          { servico: "1", empresa: "Correios", nome: "PAC", preco: 30.62, prazo: 9, erro: null },
+          { servico: "33", empresa: "J&T", nome: "Expresso", preco: null, prazo: null, erro: "Indisponível" },
+        ];
+      },
+      async gerarEtiqueta(id, servico) {
+        geradas.push({ id, servico });
+        return { superfrete_status: "released", valor_frete: 30.62, etiqueta_envio_url: "https://x/etiqueta.pdf" };
+      },
+      async cancelar(id) { canceladas.push(id); return { ok: true }; },
+      async atualizar() { return { superfrete_status: "posted", codigo_rastreamento: "AA123BR" }; },
+    },
   };
-  return { db, pedidos, logs };
+  return { db, pedidos, logs, geradas, canceladas };
 }
 
 async function chamar(db: Db, corpo: unknown, chave = CHAVE) {
@@ -69,7 +87,7 @@ Deno.test("initialize, notificação e tools/list", async () => {
   igual(ini.corpo.result.serverInfo.name, "libertypos", "nome");
   igual((await chamar(db, { jsonrpc: "2.0", method: "notifications/initialized" })).status, 202, "notificação");
   const lista = await chamar(db, { jsonrpc: "2.0", id: 2, method: "tools/list" });
-  igual(lista.corpo.result.tools.length, 7, "quantidade de ferramentas");
+  igual(lista.corpo.result.tools.length, 12, "quantidade de ferramentas");
   igual((await chamar(db, { jsonrpc: "2.0", id: 3, method: "foo" })).corpo.error.code, -32601, "método desconhecido");
 });
 
@@ -105,4 +123,36 @@ Deno.test("validações viram erro da ferramenta, não exceção", async () => {
   igual((await call("atualizar_pedido", { id: ADMIN, status_envio: "voando" })).corpo.result.isError, true, "status inválido");
   igual((await call("listar_pedidos", { data_inicio: "28/11/2026" })).corpo.result.isError, true, "data inválida");
   igual((await call("ferramenta_x", {})).corpo.error.code, -32602, "ferramenta desconhecida");
+});
+
+Deno.test("superfrete: cotar, prévia sem confirmar, gerar e cancelar com confirmação", async () => {
+  const { db, geradas, canceladas, logs } = bancoFalso();
+  const call = (name: string, args: Row) => chamar(db, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
+  const id = (await call("criar_pedido", { nome: "Ana Souza", pais: "BR" })).corpo.result.structuredContent.pedido.id;
+
+  igual((await call("saldo_superfrete", {})).corpo.result.structuredContent.saldo, 50, "saldo");
+
+  const cot = await call("cotar_frete", { id });
+  igual(cot.corpo.result.structuredContent.cotacoes[0], { servico: "1", nome: "Correios PAC", preco: 30.62, prazo_dias: 9 }, "cotação");
+
+  const previa = await call("gerar_etiqueta", { id, servico: "1" });
+  igual(previa.corpo.result.structuredContent.previa, true, "prévia sem confirmar");
+  igual(geradas.length, 0, "nada gerado sem confirmar");
+
+  const indisponivel = await call("gerar_etiqueta", { id, servico: "33" });
+  igual(indisponivel.corpo.result.isError, true, "serviço indisponível");
+
+  const ok = await call("gerar_etiqueta", { id, servico: "1", confirmar: true });
+  igual(ok.corpo.result.structuredContent.gerada, true, "gerou com confirmar");
+  igual(geradas, [{ id, servico: "1" }], "uma etiqueta gerada");
+
+  igual((await call("cancelar_etiqueta", { id })).corpo.result.isError, true, "cancelar exige confirmar");
+  igual(canceladas.length, 0, "nada cancelado sem confirmar");
+  igual((await call("cancelar_etiqueta", { id, confirmar: true })).corpo.result.structuredContent.ok, true, "cancelou");
+
+  const erro = await call("cotar_frete", { id: "00000000-0000-0000-0000-000000000999" });
+  igual(erro.corpo.result.content[0].text, "Pedido não encontrado.", "erro amigável, sem 'Erro interno'");
+
+  igual((await call("atualizar_rastreio", { id })).corpo.result.structuredContent.codigo_rastreamento, "AA123BR", "rastreio");
+  igual(logs.filter((l) => ["gerar_etiqueta", "cancelar_etiqueta"].includes(l.ferramenta as string)).length, 5, "escritas registradas (prévias e recusas também)");
 });
