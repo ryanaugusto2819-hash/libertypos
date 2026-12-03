@@ -1,5 +1,6 @@
 import React from "react";
-import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Trash2, Truck } from "lucide-react";
+import { SUPERFRETE_STATUS } from "@/lib/superfrete";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { TableCell, TableRow } from "@/components/ui/table";
@@ -39,6 +40,7 @@ export interface PedidoRowProps {
   onTracking: (id: string, v: string) => void;
   onAttachment: (id: string, field: "comprovante_url" | "etiqueta_envio_url", v: string | null) => void;
   onDelete: (id: string, nome: string) => void;
+  onFrete?: (p: Pedido) => void;
 }
 
 function PedidoRowBase({
@@ -59,6 +61,7 @@ function PedidoRowBase({
   onTracking,
   onAttachment,
   onDelete,
+  onFrete,
 }: PedidoRowProps) {
   return (
     <React.Fragment>
@@ -89,7 +92,27 @@ function PedidoRowBase({
         <TableCell className="text-sm font-medium text-right">{formatValorPedido(p.valor, p.pais)}</TableCell>
         {country === "BR" && (
           <TableCell className="text-sm font-medium text-right text-muted-foreground">
-            {p.valor_frete ? formatValorPedido(p.valor_frete, p.pais) : "—"}
+            <div className="flex items-center justify-end gap-1.5">
+              <div className="text-right">
+                <div>{p.valor_frete ? formatValorPedido(p.valor_frete, p.pais) : "—"}</div>
+                {p.superfrete_status && SUPERFRETE_STATUS[p.superfrete_status] && (
+                  <div className="text-[10px] font-semibold" style={{ color: `hsl(${SUPERFRETE_STATUS[p.superfrete_status].cor})` }}>
+                    {SUPERFRETE_STATUS[p.superfrete_status].label}
+                  </div>
+                )}
+              </div>
+              {isAdmin && onFrete && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  title="Frete SuperFrete"
+                  className="h-7 w-7 text-primary hover:bg-primary/10"
+                  onClick={() => onFrete(p)}
+                >
+                  <Truck className="h-3.5 w-3.5" />
+                </Button>
+              )}
+            </div>
           </TableCell>
         )}
         <TableCell className="text-sm font-medium">

@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { Loader2, Webhook, TestTube2, CheckCircle2, XCircle } from "lucide-react";
 import WebhookHistory from "@/components/webhook/WebhookHistory";
 import AttendanceWebhookHistory from "@/components/webhook/AttendanceWebhookHistory";
+import SuperFreteConfig from "@/components/frete/SuperFreteConfig";
 
 export default function Configuracoes() {
   const { user } = useAuth();
@@ -150,6 +151,8 @@ export default function Configuracoes() {
         <h1 className="text-2xl font-bold text-foreground">Configurações</h1>
         <p className="text-muted-foreground text-sm">Gerencie integrações e webhooks</p>
       </div>
+
+      <SuperFreteConfig />
 
       <Card>
         <CardHeader>

@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.libertypos-mcp]
 verify_jwt = false
+
+[functions.superfrete-webhook]
+verify_jwt = false

@@ -27,6 +27,7 @@ import { ImageUploadCell } from "@/components/pedidos/ImageUploadCell";
 import { WppCobrancaCell } from "@/components/pedidos/WppCobrancaCell";
 import { CodigoContaCell } from "@/components/pedidos/CodigoContaCell";
 import { PedidoRow } from "@/components/pedidos/PedidoRow";
+import { SuperFreteDialog } from "@/components/frete/SuperFreteDialog";
 import { supabase } from "@/integrations/supabase/client";
 
 const ATTENDANCE_TRIGGER_STATUSES = ["a enviar", "enviado", "entregue"];
@@ -55,6 +56,7 @@ const Pedidos = () => {
   const [customDateTo, setCustomDateTo] = useState<Date | undefined>();
   const [customPopoverOpen, setCustomPopoverOpen] = useState(false);
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
+  const [fretePedido, setFretePedido] = useState<Pedido | null>(null);
   const [contasUY, setContasUY] = useState<{ id: string; nome: string; ativo: boolean }[]>([]);
   const [displayLimit, setDisplayLimit] = useState(100);
   const tableScrollRef = useRef<HTMLDivElement>(null);
@@ -205,6 +207,9 @@ const Pedidos = () => {
         conta_shopee: (row as any).conta_shopee || "",
         codigo_conta: (row as any).codigo_conta || "",
         conta_usada: (row as any).conta_usada || "",
+        superfrete_id: (row as any).superfrete_id ?? null,
+        superfrete_servico: (row as any).superfrete_servico ?? null,
+        superfrete_status: (row as any).superfrete_status ?? null,
       }));
 
       setPedidos(orders);
@@ -571,6 +576,7 @@ const Pedidos = () => {
 
   return (
     <div className="space-y-6">
+      <SuperFreteDialog pedido={fretePedido} onClose={() => setFretePedido(null)} onChanged={loadOrders} />
       <div className="flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
@@ -857,6 +863,7 @@ const Pedidos = () => {
                   onTracking={handleTrackingChange}
                   onAttachment={handleAttachmentChange}
                   onDelete={handleDeleteOrder}
+                  onFrete={country === "BR" ? setFretePedido : undefined}
                 />
               ))}
 

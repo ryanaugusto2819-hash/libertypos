@@ -69,4 +69,7 @@ export interface Pedido {
   conta_shopee?: string;
   codigo_conta?: string;
   conta_usada?: string;
+  superfrete_id?: string | null;
+  superfrete_servico?: string | null;
+  superfrete_status?: string | null;
 }
