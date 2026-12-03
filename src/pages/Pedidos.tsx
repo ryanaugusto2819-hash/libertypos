@@ -834,6 +834,7 @@ const Pedidos = () => {
                 <TableHead className="text-xs font-bold text-primary uppercase">Logística</TableHead>
                 <TableHead className="text-xs font-bold text-primary uppercase">Cód. Conta</TableHead>
                 <TableHead className="text-xs font-bold text-primary uppercase">Envio</TableHead>
+                {country === "BR" && <TableHead className="text-xs font-bold text-primary uppercase">Etiqueta de Envio</TableHead>}
                 <TableHead className="text-xs font-bold text-primary uppercase">Status Cobrança</TableHead>
                 <TableHead className="text-xs font-bold text-primary uppercase">Comprovante</TableHead>
                 {country === "UY" && <TableHead className="text-xs font-bold text-primary uppercase">Etiqueta de Envio</TableHead>}

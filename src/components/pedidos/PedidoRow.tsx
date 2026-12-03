@@ -1,5 +1,5 @@
 import React from "react";
-import { ChevronDown, ChevronRight, Trash2, Truck } from "lucide-react";
+import { ChevronDown, ChevronRight, Trash2, Truck, FileDown } from "lucide-react";
 import { SUPERFRETE_STATUS } from "@/lib/superfrete";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -185,6 +185,32 @@ function PedidoRowBase({
             </Badge>
           )}
         </TableCell>
+        {country === "BR" && (
+          <TableCell>
+            {p.etiqueta_envio_url ? (
+              <div className="flex flex-col gap-0.5">
+                <Button asChild size="sm" variant="outline" className="h-7 gap-1.5 text-xs border-primary/40 text-primary hover:bg-primary/10">
+                  <a href={p.etiqueta_envio_url} target="_blank" rel="noreferrer" title="Abrir etiqueta (PDF)">
+                    <FileDown className="h-3.5 w-3.5" /> Etiqueta PDF
+                  </a>
+                </Button>
+                {p.superfrete_servico && (
+                  <span className="text-[10px] text-muted-foreground truncate max-w-[140px]">{p.superfrete_servico}</span>
+                )}
+              </div>
+            ) : p.superfrete_status === "pending" && isAdmin && onFrete ? (
+              <Button size="sm" variant="outline" className="h-7 text-xs border-warning/50 text-warning" onClick={() => onFrete(p)}>
+                Pagar etiqueta
+              </Button>
+            ) : isAdmin && onFrete ? (
+              <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-primary" onClick={() => onFrete(p)}>
+                <Truck className="h-3.5 w-3.5" /> Gerar
+              </Button>
+            ) : (
+              <span className="text-xs text-muted-foreground">—</span>
+            )}
+          </TableCell>
+        )}
         <TableCell>
           {isAdmin ? (
             <Select value={p.status_cobranca || "pendente"} onValueChange={(v: StatusCobranca) => onStatusCob(p.id, v)}>
