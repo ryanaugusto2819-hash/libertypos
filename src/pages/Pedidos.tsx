@@ -327,7 +327,7 @@ const Pedidos = () => {
     const now = Date.now();
     const s = new Set<string>();
     for (const p of visibleRows) {
-      if (p.status_pagamento !== "pago") {
+      if (p.status_pagamento !== "pago" && p.status_envio !== "cancelado") {
         const diffDays = Math.floor((now - parseLocalDate(p.data_entrada).getTime()) / 86400000);
         if (diffDays > 7) s.add(p.id);
       }
@@ -571,6 +571,7 @@ const Pedidos = () => {
   const { totalPedidos, totalPagos, totalPendentes, totalValor } = useMemo(() => {
     let pagos = 0, pendentes = 0, valor = 0;
     for (const p of filtered) {
+      if (p.status_envio === "cancelado") continue; // aparece na lista, mas não soma nos valores
       if (p.status_pagamento === "pago") pagos++;
       else if (p.status_pagamento === "pendente") pendentes++;
       valor += p.valor;

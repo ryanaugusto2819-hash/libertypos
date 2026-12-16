@@ -132,12 +132,13 @@ export const statusEnvioConfig: Record<StatusEnvio, { label: string; className: 
   "devolvido": { label: "Devolvido", className: "status-overdue" },
   "sem estoque": { label: "Sem Estoque", className: "status-overdue" },
   "aguardando retirada": { label: "Aguardando Retirada", className: "status-pending" },
+  "cancelado": { label: "Cancelado", className: "status-overdue" },
 };
 
-export const statusEnvioUY: StatusEnvio[] = ["não enviado", "enviado", "a retirar", "retirado", "devolvido"];
+export const statusEnvioUY: StatusEnvio[] = ["não enviado", "enviado", "a retirar", "retirado", "devolvido", "cancelado"];
 // México: preenchidos pela sincronização da Skydropx (função skydropx-sync)
-export const statusEnvioMX: StatusEnvio[] = ["não enviado", "a enviar", "enviado", "a retirar", "entregue", "em devolução", "devolvido"];
-export const statusEnvioBR: StatusEnvio[] = ["a enviar", "saldo de expedição insuficiente", "em separação", "enviado", "entregue", "em devolução", "devolvido", "sem estoque", "aguardando retirada"];
+export const statusEnvioMX: StatusEnvio[] = ["não enviado", "a enviar", "enviado", "a retirar", "entregue", "em devolução", "devolvido", "cancelado"];
+export const statusEnvioBR: StatusEnvio[] = ["a enviar", "saldo de expedição insuficiente", "em separação", "enviado", "entregue", "em devolução", "devolvido", "sem estoque", "aguardando retirada", "cancelado"];
 
 export function formasPagamentoDoPais(pais: string): { value: string; label: string }[] {
   return pais === "MX"
@@ -161,10 +162,10 @@ export function labelStatusEnvio(status: StatusEnvio, pais: string): string {
   return statusEnvioConfig[status]?.label ?? status;
 }
 
-// A previsão passou e o pedido ainda não foi entregue, retirado nem devolvido
+// A previsão passou e o pedido ainda não foi entregue, retirado, devolvido nem cancelado
 export function entregaAtrasada(p: { previsao_entrega?: string | null; status_envio: StatusEnvio }): boolean {
   return !!p.previsao_entrega && p.previsao_entrega < todayInSaoPaulo() &&
-    !["entregue", "retirado", "a retirar", "aguardando retirada", "em devolução", "devolvido"].includes(p.status_envio);
+    !["entregue", "retirado", "a retirar", "aguardando retirada", "em devolução", "devolvido", "cancelado"].includes(p.status_envio);
 }
 
 export function formatDateTime(date: string | null | undefined): string {

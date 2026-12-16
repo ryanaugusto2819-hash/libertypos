@@ -81,7 +81,7 @@ const Financeiro = () => {
   const financials = useMemo(() => {
     const totalVendas = pedidos.reduce((s, p) => s + p.valor, 0);
     const totalPago = pedidos.filter((p) => p.status_pagamento === "pago").reduce((s, p) => s + p.valor, 0);
-    const totalPendente = pedidos.filter((p) => p.status_pagamento === "pendente").reduce((s, p) => s + p.valor, 0);
+    const totalPendente = pedidos.filter((p) => p.status_pagamento === "pendente" && p.status_envio !== "cancelado").reduce((s, p) => s + p.valor, 0);
     const totalSacado = saques
       .filter((s) => s.status === "pago" || s.status === "aprovado")
       .reduce((s, item) => s + item.valor, 0);

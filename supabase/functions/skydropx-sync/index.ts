@@ -50,7 +50,7 @@ async function sincronizar(simular: boolean) {
   for (let i = 0; ; i += 1000) {
     const { data, error } = await admin.from("pedidos")
       .select("id, nome, telefone, cep, codigo_rastreamento, status_envio, data_envio, data_entrada, valor_frete, transportadora, link_rastreio, previsao_entrega, rastreio_consultado_em")
-      .eq("pais", "MX").gte("data_entrada", desde).not("status_envio", "in", '("entregue","devolvido")')
+      .eq("pais", "MX").gte("data_entrada", desde).not("status_envio", "in", '("entregue","devolvido","cancelado")')
       .order("data_entrada").order("id").range(i, i + 999);
     if (error) throw new Error(error.message);
     pedidos.push(...(data as Pedido[]));

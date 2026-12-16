@@ -119,7 +119,8 @@ const Dashboard = () => {
   }, [allPedidos]);
 
   const filteredPedidos = useMemo(() => {
-    let list = allPedidos.filter((p) => p.pais === country);
+    // Pedidos cancelados não entram nos números do painel
+    let list = allPedidos.filter((p) => p.pais === country && p.status_envio !== "cancelado");
 
     // Afiliado: only their own orders
     if (!isAdmin) {

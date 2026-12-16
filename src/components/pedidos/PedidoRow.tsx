@@ -72,6 +72,7 @@ function PedidoRowBase({
       <TableRow
         className={cn(
           "transition-all hover:bg-primary/5 border-b border-primary/10",
+          p.status_envio === "cancelado" && "opacity-60",
           overdue && "bg-destructive/10 border-l-4 border-l-destructive",
         )}
       >
