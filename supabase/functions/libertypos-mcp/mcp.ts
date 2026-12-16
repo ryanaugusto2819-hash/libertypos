@@ -5,7 +5,7 @@ export const STATUS_PAGAMENTO = ["pago", "pendente"];
 export const STATUS_ENVIO = [
   "não enviado", "enviado", "a retirar", "retirado", "a enviar",
   "saldo de expedição insuficiente", "em separação", "entregue", "em devolução",
-  "devolvido", "sem estoque", "aguardando retirada",
+  "devolvido", "sem estoque", "aguardando retirada", "cancelado",
 ];
 export const STATUS_COBRANCA = [
   "pendente", "pre enviado", "funil enviado", "funil a retirar", "funil retirado",
@@ -168,7 +168,8 @@ export const FERRAMENTAS = [
     title: "Resumo dos pedidos",
     description:
       "Totais de pedidos num período: quantidade, soma dos valores e do frete, e contagem por status de " +
-      "pagamento, de envio e de cobrança. Sem datas, considera todos os pedidos.",
+      "pagamento, de envio e de cobrança. Pedidos cancelados entram nas contagens, mas não nas somas. " +
+      "Sem datas, considera todos os pedidos.",
     inputSchema: {
       type: "object",
       properties: { pais: { type: "string", description: "Sigla do país: BR, UY, MX..." }, ...propsData },
@@ -215,7 +216,8 @@ export const FERRAMENTAS = [
     title: "Atualizar pedido",
     description:
       "Atualiza campos de status e acompanhamento de um pedido. Envie só os campos que mudam. " +
-      "Não altera nome, valor nem endereço. Não sincroniza com o Google Sheets.",
+      "Não altera nome, valor nem endereço. Não sincroniza com o Google Sheets. " +
+      "Para cancelar um pedido, use status_envio \"cancelado\" (não cancela a etiqueta na transportadora).",
     inputSchema: {
       type: "object",
       properties: {
@@ -405,7 +407,8 @@ async function executar(db: Db, nome: string, args: Row): Promise<unknown> {
         data_inicio: data(args, "data_inicio"),
         data_fim: data(args, "data_fim"),
       });
-      const soma = (c: string) => Math.round(rows.reduce((s, r) => s + (Number(r[c]) || 0), 0) * 100) / 100;
+      const validos = rows.filter((r) => r.status_envio !== "cancelado");
+      const soma = (c: string) => Math.round(validos.reduce((s, r) => s + (Number(r[c]) || 0), 0) * 100) / 100;
       return {
         pedidos: rows.length,
         valor_total: soma("valor"),
@@ -541,7 +544,7 @@ export async function tratarMensagem(db: Db, msg: Msg): Promise<unknown | null> 
         result: {
           protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[0],
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "libertypos", title: "LibertyPOS", version: "1.2.0" },
+          serverInfo: { name: "libertypos", title: "LibertyPOS", version: "1.3.0" },
           instructions: INSTRUCOES,
         },
       };
