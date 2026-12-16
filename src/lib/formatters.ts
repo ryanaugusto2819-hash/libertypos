@@ -139,6 +139,18 @@ export const statusEnvioUY: StatusEnvio[] = ["não enviado", "enviado", "a retir
 export const statusEnvioMX: StatusEnvio[] = ["não enviado", "a enviar", "enviado", "a retirar", "entregue", "em devolução", "devolvido"];
 export const statusEnvioBR: StatusEnvio[] = ["a enviar", "saldo de expedição insuficiente", "em separação", "enviado", "entregue", "em devolução", "devolvido", "sem estoque", "aguardando retirada"];
 
+export function formasPagamentoDoPais(pais: string): { value: string; label: string }[] {
+  return pais === "MX"
+    ? [{ value: "oxxo", label: "OXXO" }, { value: "spei", label: "SPEI" }]
+    : [{ value: "pix", label: "PIX" }, { value: "cartao", label: "Cartão" }, { value: "boleto", label: "Boleto" }];
+}
+
+// Pedidos criados pela IA trazem texto livre; nesse caso o seletor mostra "Selecionar" em vez de ficar em branco
+export function formaPagamentoSelecionada(forma: string | undefined, pais: string): string {
+  const v = (forma ?? "").trim().toLowerCase();
+  return formasPagamentoDoPais(pais).some((f) => f.value === v) ? v : "";
+}
+
 export function statusEnvioDoPais(pais: string): StatusEnvio[] {
   return pais === "BR" ? statusEnvioBR : pais === "MX" ? statusEnvioMX : statusEnvioUY;
 }

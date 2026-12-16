@@ -14,6 +14,8 @@ import {
   statusEnvioConfig,
   statusCobrancaConfig,
   statusEnvioDoPais,
+  formasPagamentoDoPais,
+  formaPagamentoSelecionada,
   labelStatusEnvio,
   entregaAtrasada,
   formatDateTime,
@@ -143,14 +145,14 @@ function PedidoRowBase({
           )}
         </TableCell>
         <TableCell>
-          <Select value={p.forma_pagamento || ""} onValueChange={(v) => onFormaPag(p.id, v)}>
+          <Select value={formaPagamentoSelecionada(p.forma_pagamento, country)} onValueChange={(v) => onFormaPag(p.id, v)}>
             <SelectTrigger className="h-8 text-xs font-bold border-2 w-28 rounded-xl shadow-sm">
               <SelectValue placeholder="Selecionar" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="pix">PIX</SelectItem>
-              <SelectItem value="cartao">Cartão</SelectItem>
-              <SelectItem value="boleto">Boleto</SelectItem>
+              {formasPagamentoDoPais(country).map((f) => (
+                <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </TableCell>
