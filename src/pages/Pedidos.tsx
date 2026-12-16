@@ -839,7 +839,7 @@ const Pedidos = () => {
                 <TableHead className="text-xs font-bold text-primary uppercase">Logística</TableHead>
                 <TableHead className="text-xs font-bold text-primary uppercase">Cód. Conta</TableHead>
                 <TableHead className="text-xs font-bold text-primary uppercase">Envio</TableHead>
-                {country === "MX" && <TableHead className="text-xs font-bold text-primary uppercase">Entrega</TableHead>}
+                {country === "MX" && <TableHead className="text-xs font-bold text-primary uppercase whitespace-nowrap">Previsão de Entrega</TableHead>}
                 {country === "BR" && <TableHead className="text-xs font-bold text-primary uppercase">Etiqueta de Envio</TableHead>}
                 <TableHead className="text-xs font-bold text-primary uppercase">Status Cobrança</TableHead>
                 <TableHead className="text-xs font-bold text-primary uppercase">Comprovante</TableHead>
