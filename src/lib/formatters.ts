@@ -135,7 +135,32 @@ export const statusEnvioConfig: Record<StatusEnvio, { label: string; className: 
 };
 
 export const statusEnvioUY: StatusEnvio[] = ["não enviado", "enviado", "a retirar", "retirado", "devolvido"];
+// México: preenchidos pela sincronização da Skydropx (função skydropx-sync)
+export const statusEnvioMX: StatusEnvio[] = ["não enviado", "a enviar", "enviado", "a retirar", "entregue", "em devolução", "devolvido"];
 export const statusEnvioBR: StatusEnvio[] = ["a enviar", "saldo de expedição insuficiente", "em separação", "enviado", "entregue", "em devolução", "devolvido", "sem estoque", "aguardando retirada"];
+
+export function statusEnvioDoPais(pais: string): StatusEnvio[] {
+  return pais === "BR" ? statusEnvioBR : pais === "MX" ? statusEnvioMX : statusEnvioUY;
+}
+
+// No México "a enviar" quer dizer que a guia já existe e falta a transportadora coletar
+export function labelStatusEnvio(status: StatusEnvio, pais: string): string {
+  if (pais === "MX" && status === "a enviar") return "Guia Criada";
+  return statusEnvioConfig[status]?.label ?? status;
+}
+
+// A previsão passou e o pedido ainda não foi entregue, retirado nem devolvido
+export function entregaAtrasada(p: { previsao_entrega?: string | null; status_envio: StatusEnvio }): boolean {
+  return !!p.previsao_entrega && p.previsao_entrega < todayInSaoPaulo() &&
+    !["entregue", "retirado", "a retirar", "aguardando retirada", "em devolução", "devolvido"].includes(p.status_envio);
+}
+
+export function formatDateTime(date: string | null | undefined): string {
+  if (!date) return "—";
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo",
+  }).format(new Date(date));
+}
 
 export const statusCobrancaConfig: Record<StatusCobranca, { label: string; className: string }> = {
   pendente: { label: "Pendente", className: "status-pending" },

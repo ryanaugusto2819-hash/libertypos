@@ -13,8 +13,10 @@ import {
   statusPagamentoConfig,
   statusEnvioConfig,
   statusCobrancaConfig,
-  statusEnvioUY,
-  statusEnvioBR,
+  statusEnvioDoPais,
+  labelStatusEnvio,
+  entregaAtrasada,
+  formatDateTime,
 } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { TrackingCell } from "./TrackingCell";
@@ -90,7 +92,7 @@ function PedidoRowBase({
           <div className="text-xs text-muted-foreground">Qtd: {p.quantidade}</div>
         </TableCell>
         <TableCell className="text-sm font-medium text-right">{formatValorPedido(p.valor, p.pais)}</TableCell>
-        {country === "BR" && (
+        {(country === "BR" || country === "MX") && (
           <TableCell className="text-sm font-medium text-right text-muted-foreground">
             <div className="flex items-center justify-end gap-1.5">
               <div className="text-right">
@@ -120,7 +122,7 @@ function PedidoRowBase({
           <div className="text-xs text-muted-foreground">{p.departamento}</div>
         </TableCell>
         <TableCell>
-          <TrackingCell value={p.codigo_rastreamento} onChange={(code) => onTracking(p.id, code)} />
+          <TrackingCell link={p.link_rastreio} value={p.codigo_rastreamento} onChange={(code) => onTracking(p.id, code)} />
         </TableCell>
         <TableCell>
           {isAdmin ? (
@@ -174,17 +176,24 @@ function PedidoRowBase({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(country === "BR" ? statusEnvioBR : statusEnvioUY).map((s) => (
-                  <SelectItem key={s} value={s}>{statusEnvioConfig[s]?.label ?? s}</SelectItem>
+                {statusEnvioDoPais(country).map((s) => (
+                  <SelectItem key={s} value={s}>{labelStatusEnvio(s, country)}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
           ) : (
             <Badge variant="secondary" className={cn("text-xs font-bold", statusEnvioConfig[p.status_envio]?.className)}>
-              {statusEnvioConfig[p.status_envio]?.label ?? p.status_envio}
+              {labelStatusEnvio(p.status_envio, country)}
             </Badge>
           )}
         </TableCell>
+        {country === "MX" && (
+          <TableCell className="text-sm font-medium whitespace-nowrap">
+            <div>{p.previsao_entrega ? formatDate(p.previsao_entrega) : "—"}</div>
+            {entregaAtrasada(p) && <div className="text-xs font-semibold text-destructive">Entrega atrasada</div>}
+            {p.transportadora && <div className="text-xs text-muted-foreground">{p.transportadora}</div>}
+          </TableCell>
+        )}
         {country === "BR" && (
           <TableCell>
             {p.etiqueta_envio_url ? (
@@ -331,6 +340,9 @@ function PedidoRowBase({
               {p.data_envio && (<div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Data de Envio</p><p className="font-medium">{formatDate(p.data_envio)}</p></div>)}
               {p.data_pagamento && (<div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Data Pagamento</p><p className="font-medium">{formatDate(p.data_pagamento)} {p.hora_pagamento}</p></div>)}
               <div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Rastreamento</p><p className="font-medium font-mono">{p.codigo_rastreamento || "—"}</p></div>
+              {p.transportadora && (<div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Transportadora</p><p className="font-medium">{p.transportadora}</p></div>)}
+              {p.previsao_entrega && (<div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Previsão de Entrega</p><p className="font-medium">{formatDate(p.previsao_entrega)}</p></div>)}
+              {p.ultima_movimentacao && (<div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Última Movimentação</p><p className="font-medium">{p.ultima_movimentacao}</p><p className="text-xs text-muted-foreground">{formatDateTime(p.ultima_movimentacao_em)}</p></div>)}
               {p.plataforma && (<div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Plataforma</p><p className="font-medium">{p.plataforma}</p></div>)}
               {p.plataforma === "SHOPEE" && p.conta_shopee && (<div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Conta Shopee</p><p className="font-medium font-mono">{p.conta_shopee}</p></div>)}
               {p.codigo_conta && (<div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Código da Conta</p><p className="font-medium font-mono">{p.codigo_conta}</p></div>)}

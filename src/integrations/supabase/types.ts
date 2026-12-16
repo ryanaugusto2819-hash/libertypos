@@ -58,6 +58,12 @@ export type Database = {
           departamento: string
           email: string | null
           etiqueta_envio_url: string | null
+          transportadora: string | null
+          link_rastreio: string | null
+          previsao_entrega: string | null
+          ultima_movimentacao: string | null
+          ultima_movimentacao_em: string | null
+          rastreio_consultado_em: string | null
           forma_pagamento: string
           hora_pagamento: string | null
           id: string
@@ -99,6 +105,12 @@ export type Database = {
           departamento?: string
           email?: string | null
           etiqueta_envio_url?: string | null
+          transportadora?: string | null
+          link_rastreio?: string | null
+          previsao_entrega?: string | null
+          ultima_movimentacao?: string | null
+          ultima_movimentacao_em?: string | null
+          rastreio_consultado_em?: string | null
           forma_pagamento?: string
           hora_pagamento?: string | null
           id?: string
@@ -140,6 +152,12 @@ export type Database = {
           departamento?: string
           email?: string | null
           etiqueta_envio_url?: string | null
+          transportadora?: string | null
+          link_rastreio?: string | null
+          previsao_entrega?: string | null
+          ultima_movimentacao?: string | null
+          ultima_movimentacao_em?: string | null
+          rastreio_consultado_em?: string | null
           forma_pagamento?: string
           hora_pagamento?: string | null
           id?: string

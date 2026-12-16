@@ -72,4 +72,9 @@ export interface Pedido {
   superfrete_id?: string | null;
   superfrete_servico?: string | null;
   superfrete_status?: string | null;
+  transportadora?: string | null;
+  link_rastreio?: string | null;
+  previsao_entrega?: string | null;
+  ultima_movimentacao?: string | null;
+  ultima_movimentacao_em?: string | null;
 }

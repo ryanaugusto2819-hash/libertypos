@@ -11,3 +11,7 @@ verify_jwt = false
 
 [functions.superfrete-webhook]
 verify_jwt = false
+
+
+[functions.skydropx-sync]
+verify_jwt = false

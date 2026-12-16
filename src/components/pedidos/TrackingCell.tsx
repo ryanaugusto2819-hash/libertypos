@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, Check, Pencil } from "lucide-react";
+import { Copy, Check, Pencil, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -7,10 +7,11 @@ import { toast } from "sonner";
 
 interface Props {
   value: string;
+  link?: string | null;
   onChange: (code: string) => void;
 }
 
-export function TrackingCell({ value, onChange }: Props) {
+export function TrackingCell({ value, link, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
   const [copied, setCopied] = useState(false);
@@ -70,6 +71,17 @@ export function TrackingCell({ value, onChange }: Props) {
   return (
     <div className="flex items-center gap-1.5 group">
       <span className="font-mono text-xs font-medium text-foreground">{value}</span>
+      {link && (
+        <a
+          href={link}
+          target="_blank"
+          rel="noreferrer"
+          className="p-1 rounded-md hover:bg-muted"
+          title="Ver rastreio na transportadora"
+        >
+          <ExternalLink className="h-3.5 w-3.5 text-primary" />
+        </a>
+      )}
       <button
         onClick={handleCopy}
         className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-md hover:bg-muted"

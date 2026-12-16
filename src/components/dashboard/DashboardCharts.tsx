@@ -50,7 +50,7 @@ export function DashboardCharts({ pedidos = [] }: DashboardChartsProps) {
   const retirados = pedidos.filter((p) => p.status_envio === "retirado").length;
   const aRetirar = pedidos.filter((p) => p.status_envio === "a retirar").length;
   const enviados = pedidos.filter((p) => p.status_envio === "enviado").length;
-  const naoEnviados = pedidos.filter((p) => p.status_envio === "não enviado").length;
+  const naoEnviados = pedidos.filter((p) => p.status_envio === "não enviado" || p.status_envio === "a enviar").length;
 
   const percPagosVsRetirados = retirados > 0 ? Math.round((pagos / retirados) * 100) : 0;
 

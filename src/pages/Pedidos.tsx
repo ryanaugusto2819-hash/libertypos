@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
 import { Pedido, StatusPagamento, StatusEnvio, StatusCobranca } from "@/types/pedido";
-import { formatCurrency, formatDate, parseLocalDate, statusPagamentoConfig, statusEnvioConfig, statusCobrancaConfig, setActivePais, statusEnvioUY, statusEnvioBR, todayInSaoPaulo } from "@/lib/formatters";
+import { formatCurrency, formatDate, parseLocalDate, statusPagamentoConfig, statusEnvioConfig, statusCobrancaConfig, setActivePais, statusEnvioDoPais, labelStatusEnvio, todayInSaoPaulo } from "@/lib/formatters";
 import { CreateOrderDialog } from "@/components/pedidos/CreateOrderDialog";
 import { PaymentDialog } from "@/components/pedidos/PaymentDialog";
 import { cn } from "@/lib/utils";
@@ -210,6 +210,11 @@ const Pedidos = () => {
         superfrete_id: (row as any).superfrete_id ?? null,
         superfrete_servico: (row as any).superfrete_servico ?? null,
         superfrete_status: (row as any).superfrete_status ?? null,
+        transportadora: row.transportadora ?? null,
+        link_rastreio: row.link_rastreio ?? null,
+        previsao_entrega: row.previsao_entrega ?? null,
+        ultima_movimentacao: row.ultima_movimentacao ?? null,
+        ultima_movimentacao_em: row.ultima_movimentacao_em ?? null,
       }));
 
       setPedidos(orders);
@@ -663,8 +668,8 @@ const Pedidos = () => {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="todos">Envio: Todos</SelectItem>
-            {(country === "BR" ? statusEnvioBR : statusEnvioUY).map((s) => (
-              <SelectItem key={s} value={s}>{statusEnvioConfig[s]?.label ?? s}</SelectItem>
+            {statusEnvioDoPais(country).map((s) => (
+              <SelectItem key={s} value={s}>{labelStatusEnvio(s, country)}</SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -824,7 +829,7 @@ const Pedidos = () => {
                 <TableHead className="text-xs font-bold text-primary uppercase">Telefone</TableHead>
                 <TableHead className="text-xs font-bold text-primary uppercase">Produto</TableHead>
                 <TableHead className="text-xs font-bold text-primary uppercase text-right">Valor</TableHead>
-                {country === "BR" && <TableHead className="text-xs font-bold text-primary uppercase text-right">Frete</TableHead>}
+                {(country === "BR" || country === "MX") && <TableHead className="text-xs font-bold text-primary uppercase text-right">Frete</TableHead>}
                 <TableHead className="text-xs font-bold text-primary uppercase">Cidade</TableHead>
                 <TableHead className="text-xs font-bold text-primary uppercase">Rastreamento</TableHead>
                 <TableHead className="text-xs font-bold text-primary uppercase cursor-pointer select-none" onClick={() => handleSort("data_pagamento")}>
@@ -834,6 +839,7 @@ const Pedidos = () => {
                 <TableHead className="text-xs font-bold text-primary uppercase">Logística</TableHead>
                 <TableHead className="text-xs font-bold text-primary uppercase">Cód. Conta</TableHead>
                 <TableHead className="text-xs font-bold text-primary uppercase">Envio</TableHead>
+                {country === "MX" && <TableHead className="text-xs font-bold text-primary uppercase">Entrega</TableHead>}
                 {country === "BR" && <TableHead className="text-xs font-bold text-primary uppercase">Etiqueta de Envio</TableHead>}
                 <TableHead className="text-xs font-bold text-primary uppercase">Status Cobrança</TableHead>
                 <TableHead className="text-xs font-bold text-primary uppercase">Comprovante</TableHead>
