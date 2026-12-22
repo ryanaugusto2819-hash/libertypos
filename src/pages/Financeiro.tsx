@@ -1,362 +1,252 @@
-import { useState, useEffect, useMemo } from "react";
-import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
-import { formatARS, formatBRLFromARS, formatUSD, arsToUsd } from "@/lib/formatters";
-import { Pedido } from "@/types/pedido";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+// Financeiro: entradas, saídas, indicadores e relatórios da operação (só administradores).
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Navigate } from "react-router-dom";
+import { format } from "date-fns";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/ui/table";
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Wallet, ArrowDownToLine, Clock, CheckCircle2, Loader2, DollarSign, TrendingUp, BanknoteIcon,
+  CalendarIcon, Loader2, Plus, LayoutDashboard, List, FileBarChart, Settings2, ArrowUpCircle, ArrowDownCircle, Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
+import { useCountry } from "@/contexts/CountryContext";
+import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { type Periodo, somaDias } from "@/components/dashboard/metrics";
+import {
+  type Categoria, type Lancamento, type Regime, type TipoLanc, type Visao, carregarCategorias, carregarLancamentos, daVisao,
+  formatarCurto, formatarMoeda, hojeSP, moedaDaVisao,
+} from "@/lib/financeiro";
+import { VisaoGeral } from "@/components/financeiro/VisaoGeral";
+import { Lancamentos } from "@/components/financeiro/Lancamentos";
+import { Relatorios } from "@/components/financeiro/Relatorios";
+import { Categorias } from "@/components/financeiro/Categorias";
+import { LancamentoDialog } from "@/components/financeiro/LancamentoDialog";
 
-interface Saque {
-  id: string;
-  user_id: string;
-  valor: number;
-  status: string;
-  data_solicitacao: string;
-  data_pagamento: string | null;
-  observacoes: string;
-}
+type Aba = "geral" | "lancamentos" | "relatorios" | "config";
+type Filtro = "mes" | "mes_passado" | "7" | "30" | "90" | "trimestre" | "ano" | "12m" | "custom";
 
-const statusSaqueConfig: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  pendente: { label: "Pendente", variant: "secondary" },
-  aprovado: { label: "Aprovado", variant: "default" },
-  pago: { label: "Pago", variant: "default" },
-  rejeitado: { label: "Rejeitado", variant: "destructive" },
+const ROTULOS: Record<Filtro, string> = {
+  mes: "Este mês",
+  mes_passado: "Mês passado",
+  "7": "Últimos 7 dias",
+  "30": "Últimos 30 dias",
+  "90": "Últimos 90 dias",
+  trimestre: "Este trimestre",
+  ano: "Este ano",
+  "12m": "Últimos 12 meses",
+  custom: "Personalizado",
 };
 
-const Financeiro = () => {
-  const { user } = useAuth();
-  const [pedidos, setPedidos] = useState<Pedido[]>([]);
-  const [saques, setSaques] = useState<Saque[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [saqueValor, setSaqueValor] = useState("");
-  const [saqueObs, setSaqueObs] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+const ABAS: [Aba, string, typeof List][] = [
+  ["geral", "Visão geral", LayoutDashboard],
+  ["lancamentos", "Lançamentos", List],
+  ["relatorios", "Relatórios", FileBarChart],
+  ["config", "Categorias e fontes", Settings2],
+];
 
-  useEffect(() => {
-    loadData();
-  }, [user]);
-
-  const loadData = async () => {
-    if (!user) return;
-    setLoading(true);
-    try {
-      const [{ data: pedidosData }, { data: saquesData }] = await Promise.all([
-        supabase.from("pedidos").select("*").eq("user_id", user.id).eq("pais", "BR"),
-        supabase
-          .from("saques")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("data_solicitacao", { ascending: false }),
-      ]);
-      setPedidos((pedidosData || []).map((row: any) => ({
-        ...row,
-        valor: Number(row.valor),
-        valor_frete: Number(row.valor_frete ?? 0),
-        afiliado_id: row.user_id,
-      })));
-      setSaques((saquesData as Saque[]) ?? []);
-    } catch (err) {
-      console.error(err);
-      toast.error("Erro ao carregar dados financeiros");
-    } finally {
-      setLoading(false);
+function calcularPeriodo(f: Filtro, hoje: string, ini?: Date, fim?: Date): Periodo {
+  const [y, m] = [Number(hoje.slice(0, 4)), Number(hoje.slice(5, 7))];
+  const mm = (n: number) => String(n).padStart(2, "0");
+  switch (f) {
+    case "mes": return { inicio: `${y}-${mm(m)}-01`, fim: hoje };
+    case "mes_passado": {
+      const fimAnt = somaDias(`${y}-${mm(m)}-01`, -1);
+      return { inicio: `${fimAnt.slice(0, 7)}-01`, fim: fimAnt };
     }
-  };
-
-  const financials = useMemo(() => {
-    const totalVendas = pedidos.reduce((s, p) => s + p.valor, 0);
-    const totalPago = pedidos.filter((p) => p.status_pagamento === "pago").reduce((s, p) => s + p.valor, 0);
-    const totalPendente = pedidos.filter((p) => p.status_pagamento === "pendente" && p.status_envio !== "cancelado").reduce((s, p) => s + p.valor, 0);
-    const totalSacado = saques
-      .filter((s) => s.status === "pago" || s.status === "aprovado")
-      .reduce((s, item) => s + item.valor, 0);
-    const saldoDisponivel = totalPago - totalSacado;
-
-    return { totalVendas, totalPago, totalPendente, totalSacado, saldoDisponivel };
-  }, [pedidos, saques]);
-
-  const handleSolicitarSaque = async () => {
-    if (!user) return;
-    const valor = parseFloat(saqueValor);
-    if (isNaN(valor) || valor <= 0) {
-      toast.error("Informe um valor válido");
-      return;
+    case "trimestre": return { inicio: `${y}-${mm(Math.floor((m - 1) / 3) * 3 + 1)}-01`, fim: hoje };
+    case "ano": return { inicio: `${y}-01-01`, fim: hoje };
+    case "12m": return { inicio: `${m === 12 ? y : y - 1}-${mm((m % 12) + 1)}-01`, fim: hoje };
+    case "custom": {
+      if (!ini || !fim) return { inicio: `${y}-${mm(m)}-01`, fim: hoje };
+      const a = format(ini, "yyyy-MM-dd"), b = format(fim, "yyyy-MM-dd");
+      return a <= b ? { inicio: a, fim: b } : { inicio: b, fim: a };
     }
-    if (valor > financials.saldoDisponivel) {
-      toast.error("Valor excede o saldo disponível");
-      return;
-    }
-    setSubmitting(true);
-    const { error } = await supabase.from("saques").insert({
-      user_id: user.id,
-      valor,
-      observacoes: saqueObs,
-    });
-    setSubmitting(false);
-    if (error) {
-      toast.error("Erro ao solicitar saque");
-      return;
-    }
-    toast.success("Saque solicitado com sucesso!");
-    setDialogOpen(false);
-    setSaqueValor("");
-    setSaqueObs("");
-    loadData();
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <span className="ml-3 text-muted-foreground font-medium">Carregando dados financeiros...</span>
-      </div>
-    );
+    default: return { inicio: somaDias(hoje, -(Number(f) - 1)), fim: hoje };
   }
+}
+
+const Financeiro = () => {
+  const { isAdmin, loading: carregandoAuth, user, role } = useAuth();
+  const { country } = useCountry();
+  const [aba, setAba] = useState<Aba>(() => (localStorage.getItem("fin-aba") as Aba) || "geral");
+  const [visao, setVisao] = useState<Visao>(country === "MX" ? "MX" : "BR");
+  const [filtro, setFiltro] = useState<Filtro>("mes");
+  const [ini, setIni] = useState<Date | undefined>();
+  const [fim, setFim] = useState<Date | undefined>();
+  const [regime, setRegime] = useState<Regime>("competencia");
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [lancs, setLancs] = useState<Lancamento[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [dialogo, setDialogo] = useState<{ aberto: boolean; inicial: Partial<Lancamento> | null; tipo: TipoLanc }>({ aberto: false, inicial: null, tipo: "saida" });
+
+  useEffect(() => { localStorage.setItem("fin-aba", aba); }, [aba]);
+  useEffect(() => { setVisao(country === "MX" ? "MX" : "BR"); }, [country]);
+
+  const recarregar = useCallback(async () => {
+    try {
+      const [c, l] = await Promise.all([carregarCategorias(), carregarLancamentos()]);
+      setCategorias(c);
+      setLancs(l);
+    } catch (e: any) {
+      console.error(e);
+      toast.error("Falha ao carregar o financeiro");
+    } finally {
+      setCarregando(false);
+    }
+  }, []);
+
+  useEffect(() => { if (isAdmin) recarregar(); }, [isAdmin, recarregar]);
+
+  const hoje = hojeSP();
+  const periodo = useMemo(() => calcularPeriodo(filtro, hoje, ini, fim), [filtro, hoje, ini, fim]);
+  const daVisaoAtual = useMemo(() => lancs.filter((l) => daVisao(l, visao)), [lancs, visao]);
+  const m = moedaDaVisao(visao);
+  const moeda = (n: number) => formatarMoeda(n, m);
+  const curta = (n: number) => formatarCurto(n, m);
+
+  // O cargo chega um instante depois do login: espera antes de decidir se pode ver a página
+  if (carregandoAuth || (user && role === null)) {
+    return <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>;
+  }
+  if (!isAdmin) return <Navigate to="/" replace />;
+
+  const novo = (tipo: TipoLanc) => setDialogo({ aberto: true, inicial: null, tipo });
+  const editar = (l: Lancamento) => setDialogo({ aberto: true, inicial: l, tipo: l.tipo });
+  const duplicar = (l: Lancamento) => {
+    const { id, created_at, origem, origem_ref, ...resto } = l;
+    setDialogo({ aberto: true, inicial: { ...resto, data: hoje, status: "pendente", data_pagamento: null }, tipo: l.tipo });
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">Financeiro</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Acompanhe seus ganhos e solicite saques
-          </p>
+    <div className="space-y-3">
+      {/* Abas + ação principal */}
+      <div className="panel p-2.5 flex flex-wrap items-center gap-2">
+        <div className="flex items-center rounded-lg bg-background/60 border border-border p-0.5 overflow-x-auto">
+          {ABAS.map(([a, l, I]) => (
+            <button key={a} onClick={() => setAba(a)}
+              className={cn("px-3 h-8 rounded-md text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap",
+                aba === a ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground")}>
+              <I className="h-3.5 w-3.5" /> {l}
+            </button>
+          ))}
         </div>
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogTrigger asChild>
-            <Button className="gap-2">
-              <ArrowDownToLine className="h-4 w-4" />
-              Solicitar Saque
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Solicitar Saque</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4 py-2">
-              <div>
-                <p className="text-sm text-muted-foreground mb-1">Saldo disponível</p>
-                <p className="text-lg font-bold text-success">{formatUSD(financials.saldoDisponivel)}</p>
-                <p className="text-xs text-muted-foreground">{formatARS(financials.saldoDisponivel)}</p>
-              </div>
-              <div>
-                <label className="text-sm font-medium">Valor em ARS (Pesos Argentinos)</label>
-                <Input
-                  type="number"
-                  placeholder="0.00"
-                  value={saqueValor}
-                  onChange={(e) => setSaqueValor(e.target.value)}
-                />
-                {saqueValor && !isNaN(parseFloat(saqueValor)) && (
-                  <p className="text-xs text-muted-foreground mt-1">
-                    ≈ {formatUSD(parseFloat(saqueValor))}
-                  </p>
-                )}
-              </div>
-              <div>
-                <label className="text-sm font-medium">Observações</label>
-                <Textarea
-                  placeholder="Dados bancários, PIX, etc."
-                  value={saqueObs}
-                  onChange={(e) => setSaqueObs(e.target.value)}
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
-              <Button onClick={handleSolicitarSaque} disabled={submitting}>
-                {submitting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-                Confirmar Saque
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <div className="flex-1" />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" className="h-9 gap-1.5 text-xs"><Plus className="h-4 w-4" /> Novo lançamento</Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => novo("saida")}><ArrowDownCircle className="h-4 w-4 mr-2 text-destructive" /> Saída (custo, despesa)</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => novo("entrada")}><ArrowUpCircle className="h-4 w-4 mr-2 text-success" /> Entrada (receita)</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <SummaryCard
-          title="Saldo Disponível"
-          value={formatARS(financials.saldoDisponivel)}
-          subtitle={formatBRLFromARS(financials.saldoDisponivel)}
-          icon={Wallet}
-          variant="success"
-          delay={0}
-        />
-        <SummaryCard
-          title="Total Recebido"
-          value={formatARS(financials.totalPago)}
-          subtitle={formatBRLFromARS(financials.totalPago)}
-          icon={CheckCircle2}
-          variant="info"
-          delay={100}
-        />
-        <SummaryCard
-          title="Pendente de Pagamento"
-          value={formatARS(financials.totalPendente)}
-          subtitle={formatBRLFromARS(financials.totalPendente)}
-          icon={Clock}
-          variant="warning"
-          delay={200}
-        />
-        <SummaryCard
-          title="Total Sacado"
-          value={formatARS(financials.totalSacado)}
-          subtitle={formatBRLFromARS(financials.totalSacado)}
-          icon={BanknoteIcon}
-          variant="muted"
-          delay={300}
-        />
-      </div>
+      {/* Filtros */}
+      {aba !== "config" && (
+        <div className="panel p-2.5 flex flex-wrap items-center gap-2">
+          <Select value={visao} onValueChange={(v) => setVisao(v as Visao)}>
+            <SelectTrigger className="h-9 w-48 text-xs bg-background/40"><Wallet className="h-3.5 w-3.5 mr-1.5" /><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="BR">🇧🇷 Brasil (R$)</SelectItem>
+              <SelectItem value="MX">🇲🇽 México (MXN)</SelectItem>
+              <SelectItem value="TODOS">🌎 Consolidado (em R$)</SelectItem>
+            </SelectContent>
+          </Select>
 
-      {/* Stats row */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="glass-card">
-          <CardContent className="p-5 flex items-center gap-4">
-            <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
-              <DollarSign className="h-5 w-5 text-primary" />
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground uppercase tracking-wider">Total em Vendas</p>
-              <p className="text-lg font-bold text-card-foreground">{formatARS(financials.totalVendas)} <span className="text-sm text-muted-foreground font-normal">{formatBRLFromARS(financials.totalVendas)}</span></p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="glass-card">
-          <CardContent className="p-5 flex items-center gap-4">
-            <div className="h-10 w-10 rounded-lg bg-success/10 flex items-center justify-center">
-              <TrendingUp className="h-5 w-5 text-success" />
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground uppercase tracking-wider">Pedidos Totais</p>
-              <p className="text-lg font-bold text-card-foreground">{pedidos.length}</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="glass-card">
-          <CardContent className="p-5 flex items-center gap-4">
-            <div className="h-10 w-10 rounded-lg bg-warning/10 flex items-center justify-center">
-              <ArrowDownToLine className="h-5 w-5 text-warning" />
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground uppercase tracking-wider">Saques Realizados</p>
-              <p className="text-lg font-bold text-card-foreground">{saques.filter((s) => s.status === "pago").length}</p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+          <Select value={filtro} onValueChange={(v) => setFiltro(v as Filtro)}>
+            <SelectTrigger className="h-9 w-44 text-xs bg-background/40"><CalendarIcon className="h-3.5 w-3.5 mr-1.5" /><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {(Object.keys(ROTULOS) as Filtro[]).map((f) => <SelectItem key={f} value={f}>{ROTULOS[f]}</SelectItem>)}
+            </SelectContent>
+          </Select>
 
-      {/* Withdrawal History */}
-      <Card className="glass-card">
-        <CardHeader>
-          <CardTitle className="text-lg">Histórico de Saques</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {saques.length === 0 ? (
-            <div className="text-center py-10 text-muted-foreground">
-              <Wallet className="h-10 w-10 mx-auto mb-3 opacity-40" />
-              <p className="font-medium">Nenhum saque solicitado</p>
-              <p className="text-sm">Quando você solicitar um saque, ele aparecerá aqui.</p>
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Data</TableHead>
-                  <TableHead>Valor</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Pagamento</TableHead>
-                  <TableHead>Observações</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {saques.map((s) => {
-                  const cfg = statusSaqueConfig[s.status] ?? { label: s.status, variant: "outline" as const };
-                  return (
-                    <TableRow key={s.id}>
-                      <TableCell className="whitespace-nowrap">
-                        {new Date(s.data_solicitacao).toLocaleDateString("pt-BR")}
-                      </TableCell>
-                      <TableCell className="font-medium">
-                        {formatUSD(s.valor)}
-                        <span className="block text-xs text-muted-foreground">{formatARS(s.valor)}</span>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={cfg.variant}>{cfg.label}</Badge>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {s.data_pagamento
-                          ? new Date(s.data_pagamento).toLocaleDateString("pt-BR")
-                          : "—"}
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground max-w-[200px] truncate">
-                        {s.observacoes || "—"}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+          {filtro === "custom" && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button size="sm" variant="outline" className="h-9 text-xs gap-1 bg-background/40">
+                  <CalendarIcon className="h-3 w-3" />
+                  {ini && fim ? `${format(ini, "dd/MM/yy")} - ${format(fim, "dd/MM/yy")}` : "Escolher datas"}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-4 space-y-3" align="start">
+                <p className="text-xs font-medium text-muted-foreground">Data início</p>
+                <Calendar mode="single" selected={ini} onSelect={setIni} initialFocus className="p-3 pointer-events-auto" />
+                <p className="text-xs font-medium text-muted-foreground">Data fim</p>
+                <Calendar mode="single" selected={fim} onSelect={setFim} className="p-3 pointer-events-auto" />
+              </PopoverContent>
+            </Popover>
           )}
-        </CardContent>
-      </Card>
+
+          {aba !== "relatorios" && (
+            <div className="flex items-center rounded-lg bg-background/60 border border-border p-0.5"
+              title="Competência: pela data do lançamento. Caixa: pela data em que o dinheiro entrou ou saiu.">
+              {([["competencia", "Competência"], ["caixa", "Caixa"]] as [Regime, string][]).map(([r, l]) => (
+                <button key={r} onClick={() => setRegime(r)}
+                  className={cn("px-3 h-8 rounded-md text-xs font-semibold transition-colors",
+                    regime === r ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground")}>
+                  {l}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="flex-1" />
+          <span className="text-[11px] text-muted-foreground">
+            {periodo.inicio.split("-").reverse().join("/")} a {periodo.fim.split("-").reverse().join("/")}
+          </span>
+        </div>
+      )}
+
+      {carregando ? (
+        <div className="flex items-center justify-center py-20">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <span className="ml-3 text-muted-foreground font-medium">Carregando financeiro...</span>
+        </div>
+      ) : (
+        <>
+          {!lancs.length && aba !== "config" && (
+            <div className="panel p-4 flex flex-wrap items-center gap-3 border-primary/40 bg-gradient-to-r from-primary/10 to-transparent">
+              <div className="flex-1 min-w-[220px]">
+                <p className="text-sm font-bold text-card-foreground">O Financeiro está pronto para receber dados</p>
+                <p className="text-xs text-muted-foreground">
+                  Comece lançando custos e entradas à mão. As fontes automáticas (vendas, fretes, anúncios) vamos ligando uma por vez em "Categorias e fontes".
+                </p>
+              </div>
+              <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={() => novo("saida")}><ArrowDownCircle className="h-4 w-4" /> Lançar uma saída</Button>
+              <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={() => novo("entrada")}><ArrowUpCircle className="h-4 w-4" /> Lançar uma entrada</Button>
+            </div>
+          )}
+
+          {aba === "geral" && (
+            <VisaoGeral lancs={daVisaoAtual} categorias={categorias} periodo={periodo} regime={regime} visao={visao}
+              hoje={hoje} moeda={moeda} curta={curta} onEditar={editar} />
+          )}
+          {aba === "lancamentos" && (
+            <Lancamentos lancs={daVisaoAtual} categorias={categorias} periodo={periodo} regime={regime} visao={visao}
+              moeda={moeda} onEditar={editar} onDuplicar={duplicar} onMudou={recarregar} />
+          )}
+          {aba === "relatorios" && (
+            <Relatorios lancs={daVisaoAtual} categorias={categorias} periodo={periodo} visao={visao} moeda={moeda} />
+          )}
+          {aba === "config" && <Categorias categorias={categorias} lancs={lancs} onMudou={recarregar} />}
+        </>
+      )}
+
+      <LancamentoDialog
+        aberto={dialogo.aberto}
+        inicial={dialogo.inicial}
+        tipoPadrao={dialogo.tipo}
+        paisPadrao={visao === "TODOS" ? "GERAL" : visao}
+        categorias={categorias}
+        onFechar={() => setDialogo((d) => ({ ...d, aberto: false }))}
+        onSalvo={recarregar}
+      />
     </div>
   );
 };
-
-/* ---------- Internal Summary Card ---------- */
-interface SummaryCardProps {
-  title: string;
-  value: string;
-  subtitle?: string;
-  icon: React.ElementType;
-  variant: "success" | "info" | "warning" | "muted";
-  delay?: number;
-}
-
-const variantStyles: Record<string, string> = {
-  success: "bg-success/10 text-success border-success/20",
-  info: "bg-primary/10 text-primary border-primary/20",
-  warning: "bg-warning/10 text-warning border-warning/20",
-  muted: "bg-muted text-muted-foreground border-border",
-};
-
-function SummaryCard({ title, value, subtitle, icon: Icon, variant, delay = 0 }: SummaryCardProps) {
-  return (
-    <Card
-      className="glass-card animate-fade-in overflow-hidden"
-      style={{ animationDelay: `${delay}ms` }}
-    >
-      <CardContent className="p-5">
-        <div className="flex items-center gap-4">
-          <div className={cn("h-12 w-12 rounded-xl flex items-center justify-center border shrink-0", variantStyles[variant])}>
-            <Icon className="h-6 w-6" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{title}</p>
-            <p className="text-xl font-bold text-card-foreground truncate">{value}</p>
-            {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
 
 export default Financeiro;

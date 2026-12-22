@@ -1,4 +1,4 @@
-import { LayoutDashboard, ShoppingCart, Settings, Sun, Moon, Landmark, LogOut, ChevronDown } from "lucide-react";
+import { LayoutDashboard, ShoppingCart, Settings, PiggyBank, Sun, Moon, Landmark, LogOut, ChevronDown } from "lucide-react";
 import sidebarLogo from "@/assets/sidebar-logo.png";
 import { useTheme } from "next-themes";
 import { NavLink } from "@/components/NavLink";
@@ -25,7 +25,7 @@ export function AppSidebar() {
   const collapsed = state === "collapsed";
   const { theme, setTheme } = useTheme();
   const { country } = useCountry();
-  const { displayName, role, signOut } = useAuth();
+  const { displayName, role, signOut, isAdmin } = useAuth();
 
   const sections: { label: string; items: NavItem[] }[] = [
     { label: "Principal", items: [{ title: "Dashboard", url: "/", icon: LayoutDashboard }] },
@@ -36,7 +36,13 @@ export function AppSidebar() {
         ...(country === "UY" ? [{ title: "Contas Bancárias", url: "/contas", icon: Landmark }] : []),
       ],
     },
-    { label: "Gestão", items: [{ title: "Configurações", url: "/configuracoes", icon: Settings }] },
+    {
+      label: "Gestão",
+      items: [
+        ...(isAdmin ? [{ title: "Financeiro", url: "/financeiro", icon: PiggyBank }] : []),
+        { title: "Configurações", url: "/configuracoes", icon: Settings },
+      ],
+    },
   ];
 
   const initials = (displayName || "U")

@@ -10,6 +10,7 @@ import { AppLayout } from "@/components/AppLayout";
 import Index from "./pages/Index";
 import Pedidos from "./pages/Pedidos";
 import Financeiro from "./pages/Financeiro";
+import SaquesAfiliado from "./pages/SaquesAfiliado";
 import Configuracoes from "./pages/Configuracoes";
 import ContasUY from "./pages/ContasUY";
 import Auth from "./pages/Auth";
@@ -68,6 +69,14 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <AppLayout><Financeiro /></AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/saques"
+        element={
+          <ProtectedRoute>
+            <AppLayout><SaquesAfiliado /></AppLayout>
           </ProtectedRoute>
         }
       />
