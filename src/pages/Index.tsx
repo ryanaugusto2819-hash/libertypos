@@ -1,202 +1,147 @@
-import { useState, useMemo, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
+import { CalendarIcon, Loader2, Package, ShoppingBag, Wallet, ArrowLeftRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { parseLocalDate, setActivePais, todayInSaoPaulo } from "@/lib/formatters";
-import { useCountry } from "@/contexts/CountryContext";
+import { formatCurrency, formatValorPedido, setActivePais, todayInSaoPaulo } from "@/lib/formatters";
+import { useCountry, countryConfig } from "@/contexts/CountryContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { OwnerFilter, OwnerFilterValue } from "@/components/OwnerFilter";
-import {
-  CheckCircle2, Truck, Send, AlertTriangle, DollarSign, Wallet,
-  CalendarClock, CalendarIcon, Loader2, CreditCard, QrCode, FileText,
-  PackageCheck, ShoppingBag, Package,
-} from "lucide-react";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
-import { KpiCard } from "@/components/dashboard/KpiCard";
-import { FinanceCard } from "@/components/dashboard/FinanceCard";
-import { DashboardCharts } from "@/components/dashboard/DashboardCharts";
-import { formatCurrency } from "@/lib/formatters";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { Pedido } from "@/types/pedido";
 import { toast } from "sonner";
+import { VendasView } from "@/components/dashboard/VendasView";
+import { RecebimentosView } from "@/components/dashboard/RecebimentosView";
+import { type PedidoDash, type Periodo, dia, noPeriodo, periodoAnterior, somaDias } from "@/components/dashboard/metrics";
 
-type FilterOption = "hoje" | "ontem" | "7" | "15" | "30" | "custom";
-type DateField = "data_entrada" | "data_pagamento";
+type Visao = "vendas" | "recebimentos";
+type FiltroPeriodo = "hoje" | "ontem" | "7" | "15" | "30" | "mes" | "mes_passado" | "90" | "tudo" | "custom";
 
-const filterLabels: Record<FilterOption, string> = {
+const ROTULOS: Record<FiltroPeriodo, string> = {
   hoje: "Hoje",
   ontem: "Ontem",
   "7": "Últimos 7 dias",
   "15": "Últimos 15 dias",
   "30": "Últimos 30 dias",
+  mes: "Este mês",
+  mes_passado: "Mês passado",
+  "90": "Últimos 90 dias",
+  tudo: "Todo o período",
   custom: "Personalizado",
 };
+
+const fmtData = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
 const Dashboard = () => {
   const { country } = useCountry();
   const { user, isAdmin } = useAuth();
-  const [allPedidos, setAllPedidos] = useState<Pedido[]>([]);
+  const [pedidos, setPedidos] = useState<PedidoDash[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeFilter, setActiveFilter] = useState<FilterOption>("30");
+  const [visao, setVisao] = useState<Visao>(() => (localStorage.getItem("dash-visao") as Visao) || "vendas");
+  const [filtro, setFiltro] = useState<FiltroPeriodo>("30");
   const [customStart, setCustomStart] = useState<Date | undefined>();
   const [customEnd, setCustomEnd] = useState<Date | undefined>();
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilterValue>("todos");
   const [produtoFilter, setProdutoFilter] = useState<string>("todos");
-  const [dateField, setDateField] = useState<DateField>("data_entrada");
 
   useEffect(() => { setActivePais(country); }, [country]);
+  useEffect(() => { localStorage.setItem("dash-visao", visao); }, [visao]);
 
   useEffect(() => {
-    const load = async () => {
+    let vivo = true;
+    (async () => {
       try {
         setLoading(true);
-        const { data: dbRows, error } = await supabase
+        const { data, error } = await supabase
           .from("pedidos")
           .select("*")
           .eq("pais", country)
           .order("data_entrada", { ascending: false })
-          .order("created_at", { ascending: false })
           .limit(10000);
-
         if (error) throw error;
-
-        const orders: Pedido[] = (dbRows || []).map((row: any) => ({
-          id: row.id,
-          nome: row.nome,
-          telefone: row.telefone,
-          cedula: row.cedula,
-          produto: row.produto,
-          quantidade: row.quantidade,
-          valor: Number(row.valor),
-          cidade: row.cidade,
-          departamento: row.departamento,
-          codigo_rastreamento: row.codigo_rastreamento,
-          status_pagamento: row.status_pagamento,
-          status_envio: row.status_envio,
-          data_entrada: row.data_entrada,
-          data_envio: row.data_envio,
-          data_pagamento: row.data_pagamento,
-          hora_pagamento: row.hora_pagamento,
-          comprovante_url: row.comprovante_url,
-          etiqueta_envio_url: row.etiqueta_envio_url,
-          observacoes: row.observacoes || "",
-          vendedor: row.vendedor,
-          criativo: row.criativo,
-          pais: row.pais,
-          user_id: row.user_id,
-          wpp_cobranca: row.wpp_cobranca,
-          afiliado_id: row.user_id,
-          cep: row.cep,
-          rua: row.rua,
-          numero: row.numero,
-          complemento: row.complemento,
-          bairro: row.bairro,
-          email: row.email,
-          forma_pagamento: row.forma_pagamento || "",
+        if (!vivo) return;
+        setPedidos((data || []).map((row: any) => ({
+          ...row,
+          valor: Number(row.valor) || 0,
           valor_frete: Number(row.valor_frete ?? 0),
+          quantidade: Number(row.quantidade) || 0,
+          forma_pagamento: row.forma_pagamento || "",
           status_cobranca: row.status_cobranca || "pendente",
-        }));
-
-        setAllPedidos(orders);
+          afiliado_id: row.user_id,
+        })));
       } catch (err) {
         console.error("Erro ao carregar pedidos:", err);
         toast.error("Falha ao carregar dados");
       } finally {
-        setLoading(false);
+        if (vivo) setLoading(false);
       }
-    };
-    load();
+    })();
+    return () => { vivo = false; };
   }, [country]);
 
-  const produtosUnicos = useMemo(() => {
-    const set = new Set<string>();
-    allPedidos.forEach((p) => { if (p.produto) set.add(p.produto); });
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [allPedidos]);
+  const hoje = todayInSaoPaulo();
 
-  const filteredPedidos = useMemo(() => {
-    // Pedidos cancelados não entram nos números do painel
-    let list = allPedidos.filter((p) => p.pais === country && p.status_envio !== "cancelado");
+  const produtosUnicos = useMemo(
+    () => [...new Set(pedidos.map((p) => p.produto).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [pedidos],
+  );
 
-    // Afiliado: only their own orders
-    if (!isAdmin) {
-      list = list.filter((p) => p.afiliado_id === user?.id);
-    } else {
-      // Admin: filter by owner
-      if (ownerFilter === "meus") {
-        list = list.filter((p) => !p.afiliado_id || p.afiliado_id === "" || p.afiliado_id === user?.id);
-      } else if (ownerFilter === "afiliados") {
-        list = list.filter((p) => !!p.afiliado_id && p.afiliado_id !== "" && p.afiliado_id !== user?.id);
+  // Dono e produto (vale para as duas visões)
+  const base = useMemo(() => {
+    let list = pedidos.filter((p) => p.pais === country);
+    if (!isAdmin) list = list.filter((p) => p.afiliado_id === user?.id);
+    else if (ownerFilter === "meus") list = list.filter((p) => !p.afiliado_id || p.afiliado_id === user?.id);
+    else if (ownerFilter === "afiliados") list = list.filter((p) => !!p.afiliado_id && p.afiliado_id !== user?.id);
+    if (produtoFilter !== "todos") list = list.filter((p) => (p.produto || "") === produtoFilter);
+    return list;
+  }, [pedidos, country, isAdmin, ownerFilter, produtoFilter, user]);
+
+  const periodo: Periodo = useMemo(() => {
+    const mes = hoje.slice(0, 7);
+    let p: Periodo;
+    switch (filtro) {
+      case "hoje": p = { inicio: hoje, fim: hoje }; break;
+      case "ontem": p = { inicio: somaDias(hoje, -1), fim: somaDias(hoje, -1) }; break;
+      case "mes": p = { inicio: `${mes}-01`, fim: hoje }; break;
+      case "mes_passado": {
+        const fimAnt = somaDias(`${mes}-01`, -1);
+        p = { inicio: `${fimAnt.slice(0, 7)}-01`, fim: fimAnt };
+        break;
       }
+      case "tudo": {
+        const datas = base.map((x) => dia(x.data_entrada)).filter(Boolean) as string[];
+        p = { inicio: datas.length ? datas.reduce((a, b) => (b < a ? b : a)) : hoje, fim: hoje };
+        break;
+      }
+      case "custom":
+        p = customStart && customEnd
+          ? { inicio: format(customStart, "yyyy-MM-dd"), fim: format(customEnd, "yyyy-MM-dd") }
+          : { inicio: somaDias(hoje, -29), fim: hoje };
+        if (p.inicio > p.fim) p = { inicio: p.fim, fim: p.inicio };
+        break;
+      default: p = { inicio: somaDias(hoje, -(Number(filtro) - 1)), fim: hoje };
     }
+    // Pedidos que entram depois da meia-noite UTC podem vir com a data de amanhã: inclui esse dia
+    if (p.fim === hoje && base.some((x) => dia(x.data_entrada) === somaDias(hoje, 1))) p = { ...p, fim: somaDias(hoje, 1) };
+    return p;
+  }, [filtro, hoje, customStart, customEnd, base]);
 
-    if (produtoFilter !== "todos") {
-      list = list.filter((p) => (p.produto || "") === produtoFilter);
-    }
+  const anterior = useMemo(() => periodoAnterior(periodo), [periodo]);
+  const atual = useMemo(() => base.filter((p) => noPeriodo(dia(p.data_entrada), periodo)), [base, periodo]);
+  const atualAnt = useMemo(() => base.filter((p) => noPeriodo(dia(p.data_entrada), anterior)), [base, anterior]);
 
-    // Usa parseLocalDate para suportar qualquer formato (DATE ou TIMESTAMP) retornado pelo Supabase.
-    // Todas as datas de referência são construídas explicitamente no fuso de SP (-03:00).
-    const todaySP = todayInSaoPaulo(); // "YYYY-MM-DD"
-
-    const spDate = (dateStr: string, time: "start" | "end") =>
-      new Date(`${dateStr}T${time === "start" ? "00:00:00.000" : "23:59:59.999"}-03:00`);
-
-    const subtractDays = (dateStr: string, n: number): string => {
-      const [y, m, d] = dateStr.split("-").map(Number);
-      const dt = new Date(y, m - 1, d - n);
-      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
-    };
-
-    const getDate = (p: Pedido): Date | null => {
-      if (dateField === "data_pagamento") return p.data_pagamento ? parseLocalDate(p.data_pagamento) : null;
-      return p.data_entrada ? parseLocalDate(p.data_entrada) : null;
-    };
-
-    if (activeFilter === "custom" && customStart && customEnd) {
-      const s = format(customStart, "yyyy-MM-dd");
-      const e = format(customEnd, "yyyy-MM-dd");
-      return list.filter((p) => { const d = getDate(p); return !!d && d >= spDate(s, "start") && d <= spDate(e, "end"); });
-    }
-
-    if (activeFilter === "custom") return list;
-
-    if (activeFilter === "ontem") {
-      const y = subtractDays(todaySP, 1);
-      return list.filter((p) => { const d = getDate(p); return !!d && d >= spDate(y, "start") && d <= spDate(y, "end"); });
-    }
-
-    const daysMap: Record<string, number> = { hoje: 0, "7": 7, "15": 15, "30": 30 };
-    const startStr = subtractDays(todaySP, daysMap[activeFilter]);
-    // +1 dia de margem: pedidos entrados após meia-noite UTC mas antes de meia-noite SP
-    // têm data_entrada = amanhã em SP. Incluímos para não perder esses pedidos.
-    const tomorrowSP = subtractDays(todaySP, -1);
-
-    return list.filter((p) => { const d = getDate(p); return !!d && d >= spDate(startStr, "start") && d <= spDate(tomorrowSP, "end"); });
-  }, [activeFilter, customStart, customEnd, allPedidos, country, isAdmin, ownerFilter, user, dateField, produtoFilter]);
-
-  const total = filteredPedidos.length;
-  const pagos = filteredPedidos.filter((p) => p.status_pagamento === "pago");
-  const pendentes = filteredPedidos.filter((p) => p.status_pagamento === "pendente");
-  const retirados = filteredPedidos.filter((p) => p.status_envio === "retirado");
-  const aRetirar = filteredPedidos.filter((p) => p.status_envio === "a retirar");
-  const enviados = filteredPedidos.filter((p) => p.status_envio === "enviado");
-  const aEnviar = filteredPedidos.filter((p) => p.status_envio === "não enviado" || p.status_envio === "a enviar");
-
-  const totalRecebido = pagos.reduce((sum, p) => sum + p.valor, 0);
-  const totalAReceber = pendentes.reduce((sum, p) => sum + p.valor, 0);
-  const totalFaturamento = filteredPedidos.reduce((sum, p) => sum + p.valor, 0);
-
-  const pagosPix = pagos.filter((p) => p.forma_pagamento?.toLowerCase() === "pix");
-  const pagosCartao = pagos.filter((p) => p.forma_pagamento?.toLowerCase() === "cartão" || p.forma_pagamento?.toLowerCase() === "cartao");
-  const pagosBoleto = pagos.filter((p) => p.forma_pagamento?.toLowerCase() === "boleto");
-  const totalPix = pagosPix.reduce((sum, p) => sum + p.valor, 0);
-  const totalCartao = pagosCartao.reduce((sum, p) => sum + p.valor, 0);
-  const totalBoleto = pagosBoleto.reduce((sum, p) => sum + p.valor, 0);
-  const totalFrete = filteredPedidos.reduce((sum, p) => sum + (p.valor_frete || 0), 0);
+  // Moeda: valores na moeda do país; no México mostra também o equivalente em reais
+  const moeda = (n: number) => formatValorPedido(n, country);
+  const moedaCurta = (n: number) => {
+    const sigla = country === "MX" ? "$" : "R$";
+    const a = Math.abs(n);
+    if (a >= 1_000_000) return `${sigla}${(n / 1_000_000).toFixed(1).replace(".", ",")}M`;
+    if (a >= 1_000) return `${sigla}${(n / 1_000).toFixed(a >= 10_000 ? 0 : 1).replace(".", ",")}k`;
+    return `${sigla}${Math.round(n)}`;
+  };
+  const emReais = country === "MX" ? (n: number) => `≈ ${formatCurrency(n)}` : undefined;
 
   if (loading) {
     return (
@@ -208,128 +153,80 @@ const Dashboard = () => {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Barra de filtros */}
       <div className="panel p-2.5 flex flex-wrap items-center gap-2">
-        {/* Alternador Data Entrada / Data Pagamento */}
         <div className="flex items-center rounded-lg bg-background/60 border border-border p-0.5">
           {([
-            ["data_entrada", "Data Entrada"],
-            ["data_pagamento", "Data Pagamento"],
-          ] as [DateField, string][]).map(([field, label]) => (
-            <button
-              key={field}
-              onClick={() => setDateField(field)}
-              className={cn(
-                "px-3 h-8 rounded-md text-xs font-semibold transition-colors",
-                dateField === field
-                  ? "bg-primary text-primary-foreground shadow"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {label}
+            ["vendas", "Vendas", ShoppingBag],
+            ["recebimentos", "Recebimentos", Wallet],
+          ] as [Visao, string, typeof Wallet][]).map(([v, label, I]) => (
+            <button key={v} onClick={() => setVisao(v)}
+              className={cn("px-3.5 h-8 rounded-md text-xs font-semibold transition-colors inline-flex items-center gap-1.5",
+                visao === v ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground")}>
+              <I className="h-3.5 w-3.5" /> {label}
             </button>
           ))}
         </div>
 
-        {/* Período */}
-        <Select
-          value={activeFilter}
-          onValueChange={(v) => setActiveFilter(v as FilterOption)}
-        >
-          <SelectTrigger className="w-40 h-9 text-xs bg-background/40">
+        <Select value={filtro} onValueChange={(v) => setFiltro(v as FiltroPeriodo)}>
+          <SelectTrigger className="w-44 h-9 text-xs bg-background/40">
             <CalendarIcon className="h-3.5 w-3.5 mr-1.5" />
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {(Object.keys(filterLabels) as FilterOption[]).map((opt) => (
-              <SelectItem key={opt} value={opt}>{filterLabels[opt]}</SelectItem>
+            {(Object.keys(ROTULOS) as FiltroPeriodo[]).map((opt) => (
+              <SelectItem key={opt} value={opt}>{ROTULOS[opt]}</SelectItem>
             ))}
           </SelectContent>
         </Select>
 
-        {activeFilter === "custom" && (
+        {filtro === "custom" && (
           <Popover>
             <PopoverTrigger asChild>
               <Button size="sm" variant="outline" className="h-9 text-xs gap-1 bg-background/40">
                 <CalendarIcon className="h-3 w-3" />
-                {customStart && customEnd
-                  ? `${format(customStart, "dd/MM")} - ${format(customEnd, "dd/MM")}`
-                  : "Escolher datas"}
+                {customStart && customEnd ? `${format(customStart, "dd/MM")} - ${format(customEnd, "dd/MM")}` : "Escolher datas"}
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-4 space-y-3" align="start">
-              <p className="text-xs font-medium text-muted-foreground">Data Início</p>
-              <Calendar mode="single" selected={customStart} onSelect={(date) => setCustomStart(date)} initialFocus className={cn("p-3 pointer-events-auto")} />
-              <p className="text-xs font-medium text-muted-foreground">Data Fim</p>
-              <Calendar mode="single" selected={customEnd} onSelect={(date) => setCustomEnd(date)} className={cn("p-3 pointer-events-auto")} />
+              <p className="text-xs font-medium text-muted-foreground">Data início</p>
+              <Calendar mode="single" selected={customStart} onSelect={setCustomStart} initialFocus className="p-3 pointer-events-auto" />
+              <p className="text-xs font-medium text-muted-foreground">Data fim</p>
+              <Calendar mode="single" selected={customEnd} onSelect={setCustomEnd} className="p-3 pointer-events-auto" />
             </PopoverContent>
           </Popover>
         )}
 
-        {/* Produto */}
         <Select value={produtoFilter} onValueChange={setProdutoFilter}>
-          <SelectTrigger className="w-44 h-9 text-xs bg-background/40">
+          <SelectTrigger className="w-48 h-9 text-xs bg-background/40">
             <Package className="h-3.5 w-3.5 mr-1.5" />
             <SelectValue placeholder="Produto" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="todos">Todos os produtos</SelectItem>
-            {produtosUnicos.map((p) => (
-              <SelectItem key={p} value={p}>{p}</SelectItem>
-            ))}
+            {produtosUnicos.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
           </SelectContent>
         </Select>
 
         <div className="flex-1" />
 
+        <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] text-muted-foreground"
+          title="As setas verdes e vermelhas comparam com o período anterior de mesma duração">
+          {countryConfig[country].flag} {fmtData(periodo.inicio)}–{fmtData(periodo.fim)}
+          <ArrowLeftRight className="h-3 w-3" /> {fmtData(anterior.inicio)}–{fmtData(anterior.fim)}
+        </span>
+
         <OwnerFilter value={ownerFilter} onChange={setOwnerFilter} />
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
-        <KpiCard title="Pedidos Pagos" value={pagos.length} percentage={total ? Math.round((pagos.length / total) * 100) : 0} icon={CheckCircle2} variant="success" trend="up" delay={0} />
-        <KpiCard title="Pedidos Retirados" value={retirados.length} percentage={total ? Math.round((retirados.length / total) * 100) : 0} icon={Truck} variant="warning" trend="neutral" delay={100} />
-        <KpiCard title="Pedidos Enviados" value={enviados.length} percentage={total ? Math.round((enviados.length / total) * 100) : 0} icon={Send} variant="info" trend="up" delay={200} />
-        <KpiCard title="Não Enviado" value={aEnviar.length} percentage={total ? Math.round((aEnviar.length / total) * 100) : 0} icon={PackageCheck} variant="info" trend="neutral" delay={250} />
-        <KpiCard title="A Retirar" value={aRetirar.length} percentage={total ? Math.round((aRetirar.length / total) * 100) : 0} icon={AlertTriangle} variant="danger" trend="down" delay={300} />
-      </div>
-
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-        <FinanceCard title="Total Recebido" value={formatCurrency(totalRecebido)} subtitle={`${pagos.length} pedidos pagos`} icon={Wallet} variant="received" delay={200} />
-        <FinanceCard title="Total a Receber" value={formatCurrency(totalAReceber)} subtitle={`${total - pagos.length} pedidos pendentes`} icon={DollarSign} variant="pending" delay={300} />
-        <FinanceCard title="Receita Agendada (Faturamento)" value={formatCurrency(totalFaturamento)} subtitle={`${total} pedidos no período`} icon={CalendarClock} variant="scheduled" delay={400} />
-        <FinanceCard title="Quantidade de Vendas" value={String(total)} subtitle={`${pagos.length} pagos · ${pendentes.length} pendentes`} icon={ShoppingBag} variant="vendas" delay={450} />
-      </div>
-
-      {country === "BR" && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <FinanceCard title="Total Recebido via PIX" value={formatCurrency(totalPix)} subtitle={`${pagosPix.length} pedidos pagos`} icon={QrCode} variant="pix" delay={500} />
-          <FinanceCard title="Total Recebido via Cartão" value={formatCurrency(totalCartao)} subtitle={`${pagosCartao.length} pedidos pagos`} icon={CreditCard} variant="cartao" delay={600} />
-          <FinanceCard title="Total Recebido via Boleto" value={formatCurrency(totalBoleto)} subtitle={`${pagosBoleto.length} pedidos pagos`} icon={FileText} variant="boleto" delay={700} />
-        </div>
+      {visao === "vendas" ? (
+        <VendasView atual={atual} anterior={atualAnt} periodo={periodo} pais={country}
+          moeda={moeda} moedaCurta={moedaCurta} emReais={emReais} />
+      ) : (
+        <RecebimentosView todos={base} periodo={periodo} hoje={hoje} pais={country}
+          moeda={moeda} moedaCurta={moedaCurta} emReais={emReais} />
       )}
-
-      {country === "BR" && (
-        <div className="flex gap-3">
-          <div className="panel px-4 py-3 flex items-center gap-3">
-            <PackageCheck className="h-4 w-4 text-primary" />
-            <div>
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Total Frete</p>
-              <p className="text-sm font-bold text-foreground">{formatCurrency(totalFrete)}</p>
-            </div>
-          </div>
-          <div className="panel px-4 py-3 flex items-center gap-3">
-            <PackageCheck className="h-4 w-4 text-primary" />
-            <div>
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Custo Produtos</p>
-              <p className="text-sm font-bold text-foreground">
-                {filteredPedidos.reduce((sum, p) => sum + p.quantidade, 0)} un × R$ 13,00 = {formatCurrency(filteredPedidos.reduce((sum, p) => sum + p.quantidade, 0) * 13)}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
     </div>
   );
 };
