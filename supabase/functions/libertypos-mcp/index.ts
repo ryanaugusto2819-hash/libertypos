@@ -110,6 +110,57 @@ const db: Db = {
     cancelar: async (id, motivo) => (await sf.cancelar(await sf.carregaPedido(id), motivo)) as Row,
     atualizar: async (id) => (await sf.atualizar(await sf.carregaPedido(id))) as Row,
   },
+
+  fin: {
+    async categorias() {
+      const { data, error } = await supabase.from("fin_categorias").select("*").order("tipo").order("ordem").order("nome");
+      falhou(error);
+      return (data ?? []) as Row[];
+    },
+    async criarCategoria(dados) {
+      const { data, error } = await supabase.from("fin_categorias").insert(dados).select("*").single();
+      falhou(error);
+      return data as Row;
+    },
+    async lancamentos(f) {
+      const todos: Row[] = [];
+      for (let de = 0; de < 50_000; de += 1000) {
+        let q = supabase.from("fin_lancamentos").select("*");
+        if (f.pais === "GERAL") q = q.is("pais", null);
+        else if (f.pais) q = q.eq("pais", f.pais);
+        const { data, error } = await q.order("data", { ascending: false }).range(de, de + 999);
+        falhou(error);
+        todos.push(...((data ?? []) as Row[]));
+        if (!data || data.length < 1000) break;
+      }
+      return todos;
+    },
+    async obterLancamento(id) {
+      const { data, error } = await supabase.from("fin_lancamentos").select("*").eq("id", id).maybeSingle();
+      falhou(error);
+      return data as Row | null;
+    },
+    async lancamentoPorRef(origem, ref) {
+      const { data, error } = await supabase.from("fin_lancamentos").select("*").eq("origem", origem).eq("origem_ref", ref).maybeSingle();
+      falhou(error);
+      return data as Row | null;
+    },
+    async criarLancamento(dados) {
+      const { data, error } = await supabase.from("fin_lancamentos").insert(dados).select("*").single();
+      falhou(error);
+      return data as Row;
+    },
+    async atualizarLancamento(id, dados) {
+      const { data, error } = await supabase.from("fin_lancamentos").update(dados).eq("id", id).select("*").maybeSingle();
+      falhou(error);
+      return data as Row | null;
+    },
+    async excluirLancamento(id) {
+      const { data, error } = await supabase.from("fin_lancamentos").delete().eq("id", id).select("id");
+      falhou(error);
+      return (data ?? []).length > 0;
+    },
+  },
 };
 
 Deno.serve((req) => tratarRequisicao(req, db, Deno.env.get("MCP_API_KEY")));
