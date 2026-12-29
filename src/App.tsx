@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { CountryProvider } from "@/contexts/CountryContext";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
@@ -15,6 +15,7 @@ import Configuracoes from "./pages/Configuracoes";
 import ContasUY from "./pages/ContasUY";
 import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
+import LojaBlusa from "./pages/LojaBlusa";
 import { Loader2 } from "lucide-react";
 
 const queryClient = new QueryClient();
@@ -36,6 +37,10 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
 function AppRoutes() {
   const { user, loading } = useAuth();
+  const { pathname } = useLocation();
+
+  // Vitrine pública: não depende de login
+  if (pathname.replace(/\/+$/, "") === "/blusapng") return <LojaBlusa />;
 
   if (loading) {
     return (
