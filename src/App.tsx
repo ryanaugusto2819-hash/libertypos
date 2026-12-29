@@ -15,7 +15,7 @@ import Configuracoes from "./pages/Configuracoes";
 import ContasUY from "./pages/ContasUY";
 import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
-import LojaBlusa from "./pages/LojaBlusa";
+import LojaProduto, { PRODUTOS } from "./pages/LojaProduto";
 import { Loader2 } from "lucide-react";
 
 const queryClient = new QueryClient();
@@ -40,7 +40,8 @@ function AppRoutes() {
   const { pathname } = useLocation();
 
   // Vitrine pública: não depende de login
-  if (pathname.replace(/\/+$/, "") === "/blusapng") return <LojaBlusa />;
+  const slugLoja = pathname.replace(/\/+$/, "").slice(1);
+  if (Object.prototype.hasOwnProperty.call(PRODUTOS, slugLoja)) return <LojaProduto slug={slugLoja} />;
 
   if (loading) {
     return (
