@@ -184,8 +184,11 @@ const db: Db = {
       falhou(error);
       return (data ?? []) as Row[];
     },
-    async atualizarEstoque(id, estoque) {
-      const { data, error } = await supabase.from("produtos").update({ estoque, updated_at: new Date().toISOString() }).eq("id", id).select("*").maybeSingle();
+    async atualizarEstoque(id, estoque, origem) {
+      const agora = new Date().toISOString();
+      const { data, error } = await supabase.from("produtos")
+        .update({ estoque, estoque_atualizado_em: agora, estoque_atualizado_por: origem ?? "bot", updated_at: agora })
+        .eq("id", id).select("*").maybeSingle();
       falhou(error);
       return data as Row | null;
     },

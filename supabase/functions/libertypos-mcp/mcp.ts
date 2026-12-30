@@ -63,7 +63,7 @@ export interface Fin {
   taxa(pais: string): Promise<number>;
   salvarTaxa(pais: string, taxa: number): Promise<void>;
   produtos(pais?: string): Promise<Row[]>;
-  atualizarEstoque(id: string, estoque: number): Promise<Row | null>;
+  atualizarEstoque(id: string, estoque: number, origem?: string): Promise<Row | null>;
   salvarLeads(linha: { data: string; pais: string; produto_id: string; leads: number }): Promise<void>;
 }
 
@@ -525,16 +525,29 @@ export const FERRAMENTAS = [
   {
     name: "atualizar_estoque",
     title: "Atualizar estoque",
-    description: "Define o estoque atual de um produto (unidades/frascos) ou soma um ajuste (ex.: chegou mercadoria = +500).",
+    description:
+      "Grava o estoque atual (unidades/frascos) de um ou mais produtos, como está no sistema de estoque. " +
+      "Para atualizar vários de uma vez, mande 'itens'. Cada chamada registra a hora da atualização, que aparece no painel " +
+      "como \"Última atualização\" — mesmo se o número não mudou. Também aceita 'ajuste' (ex.: chegou mercadoria = +500).",
     inputSchema: {
       type: "object",
       properties: {
         pais: { type: "string", enum: PAISES_FIN },
-        produto: { type: "string", description: "Nome ou id do produto (veja listar_produtos)." },
+        produto: { type: "string", description: "Nome ou id do produto (veja listar_produtos). Para um só produto." },
         estoque: { type: "integer", minimum: 0, description: "Novo total." },
         ajuste: { type: "integer", description: "Soma (ou subtrai, se negativo) ao estoque atual. Use estoque OU ajuste." },
+        itens: {
+          type: "array", maxItems: 50, description: "Vários produtos de uma vez: [{produto, estoque}]",
+          items: {
+            type: "object",
+            properties: { produto: { type: "string" }, estoque: { type: "integer", minimum: 0 } },
+            required: ["produto", "estoque"],
+            additionalProperties: false,
+          },
+        },
+        origem: { type: "string", description: "Quem atualizou (aparece no painel). Padrão: bot." },
       },
-      required: ["pais", "produto"],
+      required: ["pais"],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -993,7 +1006,9 @@ async function executar(db: Db, nome: string, args: Row): Promise<unknown> {
           const un = aEnviar.reduce((s, pd) => s + (Number(pd.quantidade) || 1), 0);
           return {
             id: pr.id, pais: pr.pais, nome: pr.nome, descricao: pr.descricao ?? null, ativo: pr.ativo,
-            reconhece_pedidos_com: pr.padrao, estoque: Number(pr.estoque), a_enviar_pedidos: aEnviar.length,
+            reconhece_pedidos_com: pr.padrao, estoque: Number(pr.estoque),
+            estoque_atualizado_em: pr.estoque_atualizado_em ?? null, estoque_atualizado_por: pr.estoque_atualizado_por ?? null,
+            a_enviar_pedidos: aEnviar.length,
             a_enviar_unidades: un, disponivel: Number(pr.estoque) - un,
           };
         }),
@@ -1001,14 +1016,32 @@ async function executar(db: Db, nome: string, args: Row): Promise<unknown> {
     }
     case "atualizar_estoque": {
       const paisL = paisFin(args);
-      const pr = resolverProduto(await db.fin.produtos(paisL), texto(args, "produto", true, 80)!);
+      const prods = await db.fin.produtos(paisL);
+      const quem = texto(args, "origem", false, 60) ?? "bot";
+      if (Array.isArray(args["itens"])) {
+        const itens = args["itens"] as Row[];
+        if (!itens.length) throw new ErroDeParametro("'itens' está vazio.");
+        // Valida tudo antes de gravar qualquer um
+        const plano = itens.map((it, i) => {
+          const n = Number(it.estoque);
+          if (!Number.isInteger(n) || n < 0) throw new ErroDeParametro(`itens[${i}].estoque deve ser um inteiro ≥ 0.`);
+          return { pr: resolverProduto(prods, String(it.produto ?? "")), n };
+        });
+        const feitos = [];
+        for (const { pr, n } of plano) {
+          await db.fin.atualizarEstoque(String(pr.id), n, quem);
+          feitos.push({ produto: pr.nome, estoque_anterior: Number(pr.estoque), estoque: n });
+        }
+        return { atualizados: feitos, em: new Date().toISOString() };
+      }
+      const pr = resolverProduto(prods, texto(args, "produto", true, 80)!);
       const total = args["estoque"] !== undefined ? inteiro(args, "estoque", 0, 0, 10_000_000) : undefined;
       const ajuste = args["ajuste"] !== undefined ? inteiro(args, "ajuste", 0, -10_000_000, 10_000_000) : undefined;
-      if ((total === undefined) === (ajuste === undefined)) throw new ErroDeParametro("Mande 'estoque' (novo total) ou 'ajuste' (soma), um dos dois.");
+      if ((total === undefined) === (ajuste === undefined)) throw new ErroDeParametro("Mande 'estoque' (novo total) ou 'ajuste' (soma), um dos dois — ou 'itens'.");
       const novo = total ?? Number(pr.estoque) + ajuste!;
       if (novo < 0) throw new ErroDeParametro(`O estoque ficaria negativo (${novo}).`);
-      await db.fin.atualizarEstoque(String(pr.id), novo);
-      return { produto: pr.nome, estoque_anterior: Number(pr.estoque), estoque: novo };
+      await db.fin.atualizarEstoque(String(pr.id), novo, quem);
+      return { produto: pr.nome, estoque_anterior: Number(pr.estoque), estoque: novo, em: new Date().toISOString() };
     }
     case "registrar_leads": {
       const paisL = paisFin(args);

@@ -71,7 +71,7 @@ function bancoFalso() {
       async taxa(pais) { return taxas[pais]; },
       async salvarTaxa(pais, t) { taxas[pais] = t; },
       async produtos(pais) { return prods.filter((x) => !pais || x.pais === pais); },
-      async atualizarEstoque(id, n) { const x = prods.find((y) => y.id === id); if (!x) return null; x.estoque = n; return x; },
+      async atualizarEstoque(id, n, origem) { const x = prods.find((y) => y.id === id); if (!x) return null; x.estoque = n; x.estoque_atualizado_por = origem; return x; },
       async salvarLeads(l) {
         const i = leadsDia.findIndex((x) => x.data === l.data && x.produto_id === l.produto_id);
         if (i >= 0) leadsDia[i] = l; else leadsDia.push(l);
@@ -260,6 +260,10 @@ Deno.test("produtos: estoque com a enviar, ajuste, leads e produto no gasto", as
   igual((await call("atualizar_estoque", { pais: "MX", produto: "VigorMax", ajuste: -50 })).isError, true, "não fica negativo");
   igual((await call("atualizar_estoque", { pais: "MX", produto: "VigorMax" })).isError, true, "precisa de estoque ou ajuste");
   igual(prods[1].estoque, 10, "gravou");
+  const lote = (await call("atualizar_estoque", { pais: "MX", itens: [{ produto: "VigorMax", estoque: 300 }, { produto: "MenoVita", estoque: 120 }] })).structuredContent;
+  igual([lote.atualizados.length, prods[0].estoque, prods[1].estoque, prods[1].estoque_atualizado_por], [2, 120, 300, "bot"], "vários de uma vez");
+  igual((await call("atualizar_estoque", { pais: "MX", itens: [{ produto: "VigorMax", estoque: 1 }, { produto: "Nada", estoque: 1 }] })).isError, true, "item inválido");
+  igual(prods[1].estoque, 300, "lote inválido não grava nada");
 
   await call("registrar_leads", { pais: "MX", produto: "MenoVita", data: "2026-12-29", leads: 40 });
   await call("registrar_leads", { pais: "MX", produto: "MenoVita", data: "2026-12-29", leads: 45 });

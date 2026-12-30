@@ -16,7 +16,7 @@ import { VendasView } from "@/components/dashboard/VendasView";
 import { RecebimentosView } from "@/components/dashboard/RecebimentosView";
 import { type PedidoDash, type Periodo, dia, noPeriodo, periodoAnterior, somaDias } from "@/components/dashboard/metrics";
 import type { GastoAds, LeadDia } from "@/components/dashboard/analise";
-import { nomeBase, useProdutos } from "@/lib/produtos";
+import { nomeBase, useProdutos, useSincronizacoes } from "@/lib/produtos";
 import { MoedaToggle, mxnParaReais, useVerEmReais } from "@/components/MoedaToggle";
 
 type Visao = "vendas" | "recebimentos";
@@ -52,6 +52,8 @@ const Dashboard = () => {
   const [gastos, setGastos] = useState<GastoAds[]>([]);
   const [leads, setLeads] = useState<LeadDia[]>([]);
   const { data: produtos = [], refetch: recarregarProdutos } = useProdutos(country);
+  const { data: sincs = [], refetch: recarregarSincs } = useSincronizacoes();
+  const [versaoAds, setVersaoAds] = useState(0);
 
   // Gasto de tráfego (Financeiro) e leads por produto — só administradores enxergam
   useEffect(() => {
@@ -70,7 +72,7 @@ const Dashboard = () => {
       setLeads(((l.data ?? []) as any[]).map((x) => ({ data: x.data, produto_id: x.produto_id, leads: Number(x.leads) || 0 })));
     })();
     return () => { vivo = false; };
-  }, [country, isAdmin]);
+  }, [country, isAdmin, versaoAds]);
 
   useEffect(() => { setActivePais(country); }, [country]);
   useEffect(() => { localStorage.setItem("dash-visao", visao); }, [visao]);
@@ -256,7 +258,9 @@ const Dashboard = () => {
 
       {visao === "vendas" ? (
         <VendasView atual={atual} anterior={atualAnt} periodo={periodo} pais={country}
-          moeda={moeda} moedaCurta={moedaCurta} emReais={equivalente} produtos={produtos} gastos={gastos} leads={leads} isAdmin={isAdmin} />
+          moeda={moeda} moedaCurta={moedaCurta} emReais={equivalente} produtos={produtos} gastos={gastos} leads={leads} isAdmin={isAdmin}
+          sincLibertyOffer={sincs.find((s) => s.fonte === "libertyoffer")}
+          onSincronizado={() => { recarregarSincs(); setVersaoAds((n) => n + 1); }} />
       ) : (
         <RecebimentosView todos={base} periodo={periodo} hoje={hoje} pais={country}
           moeda={moeda} moedaCurta={moedaCurta} emReais={equivalente} produtos={produtos} isAdmin={isAdmin}

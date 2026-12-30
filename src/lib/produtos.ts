@@ -11,7 +11,34 @@ export interface Produto {
   prioridade: number;
   estoque: number;
   ativo: boolean;
+  estoque_atualizado_em: string | null;
+  estoque_atualizado_por: string | null;
 }
+
+export interface Sincronizacao { fonte: string; sincronizado_em: string | null; dados_de: string | null }
+
+export async function carregarSincronizacoes(): Promise<Sincronizacao[]> {
+  const { data } = await db.from("sincronizacoes").select("fonte,sincronizado_em,dados_de");
+  return data ?? [];
+}
+
+export function useSincronizacoes() {
+  return useQuery({ queryKey: ["sincronizacoes"], queryFn: carregarSincronizacoes, staleTime: 60_000, refetchInterval: 5 * 60_000 });
+}
+
+/** "30/12 às 10:15 · há 3 h" no horário de Brasília. */
+export function quando(iso: string | null | undefined): string {
+  if (!iso) return "nunca";
+  const d = new Date(iso);
+  const dataHora = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })
+    .format(d).replace(",", " às");
+  const min = Math.max(0, Math.round((Date.now() - d.getTime()) / 60_000));
+  const rel = min < 1 ? "agora" : min < 60 ? `há ${min} min` : min < 48 * 60 ? `há ${Math.round(min / 60)} h` : `há ${Math.round(min / 1440)} dias`;
+  return `${dataHora} · ${rel}`;
+}
+
+/** Horas desde a data (null se nunca). */
+export const horasDesde = (iso: string | null | undefined) => (iso ? (Date.now() - new Date(iso).getTime()) / 3_600_000 : null);
 
 // tabela nova, ainda fora dos tipos gerados do Supabase
 const db = supabase as any;
@@ -25,7 +52,8 @@ export async function carregarProdutos(pais: string): Promise<Produto[]> {
 }
 
 export async function salvarEstoque(id: string, estoque: number) {
-  const { error } = await db.from("produtos").update({ estoque, updated_at: new Date().toISOString() }).eq("id", id);
+  const agora = new Date().toISOString();
+  const { error } = await db.from("produtos").update({ estoque, estoque_atualizado_em: agora, estoque_atualizado_por: "painel", updated_at: agora }).eq("id", id);
   if (error) throw error;
 }
 

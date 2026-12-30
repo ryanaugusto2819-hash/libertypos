@@ -1,12 +1,28 @@
 // Estoque de cada produto: quanto tem, quanto já está prometido a pedidos que ainda vão sair e quanto sobra.
 import { useState } from "react";
-import { Loader2, Pencil, Warehouse } from "lucide-react";
+import { Clock, Loader2, Pencil, Warehouse } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { type Produto, salvarEstoque } from "@/lib/produtos";
+import { type Produto, horasDesde, quando, salvarEstoque } from "@/lib/produtos";
 import { cn } from "@/lib/utils";
+
+/** "Atualizado 30/12 às 10:15 · há 3 h · bot" — fica amarelo quando passa do limite de horas. */
+export function UltimaAtualizacao({ em, por, limiteHoras, rotulo = "Atualizado" }: {
+  em: string | null | undefined; por?: string | null; limiteHoras: number; rotulo?: string;
+}) {
+  const h = horasDesde(em);
+  const atrasado = h === null || h > limiteHoras;
+  return (
+    <span className={cn("inline-flex items-center gap-1 text-[10px] rounded-full px-2 py-0.5 border",
+      atrasado ? "text-warning border-warning/40 bg-warning/10" : "text-muted-foreground border-border bg-background/40")}
+      title={atrasado ? `Mais de ${limiteHoras} h sem atualização` : undefined}>
+      <Clock className="h-3 w-3" />
+      {em ? `${rotulo} ${quando(em)}${por ? ` · ${por}` : ""}` : "Ainda não atualizado"}
+    </span>
+  );
+}
 
 interface Linha { produto: Produto; estoque: number; aEnviarPedidos: number; aEnviarUnidades: number; disponivel: number }
 
@@ -67,9 +83,12 @@ export function EstoqueCards({ linhas, isAdmin, onMudou }: { linhas: Linha[]; is
                   <p className={cn("text-lg font-bold tabular-nums", falta ? "text-destructive" : "text-success")}>{l.disponivel}</p>
                 </div>
               </div>
-              <p className="text-[10px] text-muted-foreground mt-2">
-                {falta ? `Faltam ${-l.disponivel} unidades para os pedidos que ainda vão sair.` : `${l.aEnviarPedidos} pedidos esperando coleta. Unidades = frascos.`}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 mt-2">
+                <p className="text-[10px] text-muted-foreground">
+                  {falta ? `Faltam ${-l.disponivel} unidades para os pedidos que ainda vão sair.` : `${l.aEnviarPedidos} pedidos esperando coleta. Unidades = frascos.`}
+                </p>
+                <UltimaAtualizacao em={l.produto.estoque_atualizado_em} por={l.produto.estoque_atualizado_por} limiteHoras={14} />
+              </div>
             </div>
           );
         })}

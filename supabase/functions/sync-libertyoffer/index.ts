@@ -103,6 +103,17 @@ Deno.serve(async (req) => {
     sem_cambio: [...porDia.values()].filter((d) => d.semCambio).map((d) => `${d.produto.nome} ${d.data}`),
     ofertas_sem_produto: [...semProduto],
   };
-  await db.from("integracoes_config").upsert({ chave: "libertyoffer_ultima_sync", valor: JSON.stringify({ em: new Date().toISOString(), ...resumo }), updated_at: new Date().toISOString() });
+  // De quando são os dados no LibertyOffer (último "atualizar métricas" de lá)
+  let dadosDe: string | null = null;
+  try {
+    const t = await fetch(`${LO_URL}/rest/v1/rpc/metricas_libertypos_atualizado_em`, {
+      method: "POST",
+      headers: { apikey: publica, Authorization: `Bearer ${publica}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_chave: chave }),
+    });
+    if (t.ok) dadosDe = (await t.json()) as string | null;
+  } catch { /* sem a data, segue */ }
+  const agora = new Date().toISOString();
+  await db.from("sincronizacoes").upsert({ fonte: "libertyoffer", sincronizado_em: agora, dados_de: dadosDe, detalhe: resumo, updated_at: agora });
   return json({ ok: true, ...resumo });
 });

@@ -1,5 +1,8 @@
 // Dashboard de Vendas: o que entrou no período (pela data de entrada do pedido).
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { RefreshCw } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
@@ -7,7 +10,8 @@ import {
   ShoppingBag, DollarSign, Receipt, Boxes, Send, XCircle, Package, Coins, Megaphone, Target, Percent, MousePointerClick, Info,
 } from "lucide-react";
 import { labelStatusEnvio } from "@/lib/formatters";
-import type { Produto } from "@/lib/produtos";
+import type { Produto, Sincronizacao } from "@/lib/produtos";
+import { UltimaAtualizacao } from "./EstoqueCards";
 import {
   type PedidoDash, type Periodo, agrupar, cancelado, dia, horaSP, serieDiaria, soma, variacao,
 } from "./metrics";
@@ -29,9 +33,25 @@ interface Props {
   gastos: GastoAds[];
   leads: LeadDia[];
   isAdmin: boolean;
+  sincLibertyOffer?: Sincronizacao;
+  onSincronizado?: () => void;
 }
 
-export function VendasView({ atual, anterior, periodo, pais, moeda, moedaCurta, emReais, produtos, gastos, leads, isAdmin }: Props) {
+export function VendasView({ atual, anterior, periodo, pais, moeda, moedaCurta, emReais, produtos, gastos, leads, isAdmin, sincLibertyOffer, onSincronizado }: Props) {
+  const [sincronizando, setSincronizando] = useState(false);
+  const sincronizar = async () => {
+    setSincronizando(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("sync-libertyoffer", { body: {} });
+      if (error || !data?.ok) throw new Error(data?.error ?? error?.message ?? "Falha na sincronização");
+      toast.success(`Atualizado: ${data.gastos_gravados} dias de gasto e ${data.leads_total} leads`);
+      onSincronizado?.();
+    } catch (e: any) {
+      toast.error(e.message ?? "Falha ao atualizar");
+    } finally {
+      setSincronizando(false);
+    }
+  };
   const [modo, setModo] = useState<"valor" | "qtd">("valor");
 
   const v = useMemo(() => {
@@ -98,6 +118,20 @@ export function VendasView({ atual, anterior, periodo, pais, moeda, moedaCurta, 
         <StatCard titulo="Cancelados" valor={String(v.canc)} icone={XCircle} cor="0 84% 60%" menorEhMelhor
           delta={variacao(v.canc, v.cancAnt)} detalhe={atual.length ? `${((v.canc / atual.length) * 100).toFixed(0)}% dos pedidos` : undefined} />
       </div>
+
+      {isAdmin && v.prod.itens.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 px-1">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Produtos</p>
+          <span className="text-[10px] text-muted-foreground">Gasto em ads, CPA e conversão vêm do LibertyOffer (não são em tempo real):</span>
+          <UltimaAtualizacao rotulo="Dados de" em={sincLibertyOffer?.dados_de ?? sincLibertyOffer?.sincronizado_em} limiteHoras={26} />
+          {sincLibertyOffer?.sincronizado_em && <span className="text-[10px] text-muted-foreground">· conferido {sincLibertyOffer && new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }).format(new Date(sincLibertyOffer.sincronizado_em))}</span>}
+          <button onClick={sincronizar} disabled={sincronizando}
+            className="ml-auto inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-border bg-background/50 text-[11px] font-semibold hover:bg-muted disabled:opacity-60"
+            title="Traz agora do LibertyOffer o gasto da Meta e os leads mais recentes">
+            <RefreshCw className={`h-3.5 w-3.5 ${sincronizando ? "animate-spin" : ""}`} /> {sincronizando ? "Atualizando..." : "Atualizar agora"}
+          </button>
+        </div>
+      )}
 
       {/* Card de cada produto */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
