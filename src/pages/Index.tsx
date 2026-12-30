@@ -37,7 +37,7 @@ const ROTULOS: Record<FiltroPeriodo, string> = {
 const fmtData = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
 const Dashboard = () => {
-  const { country } = useCountry();
+  const { country, setCountry, isCountryLocked } = useCountry();
   const { user, isAdmin } = useAuth();
   const [pedidos, setPedidos] = useState<PedidoDash[]>([]);
   const [loading, setLoading] = useState(true);
@@ -195,6 +195,18 @@ const Dashboard = () => {
             </button>
           ))}
         </div>
+
+        {!isCountryLocked && (
+          <div className="flex items-center rounded-lg bg-background/60 border border-border p-0.5">
+            {(["MX", "BR"] as const).map((c) => (
+              <button key={c} onClick={() => setCountry(c)} title={c === "MX" ? "México · valores em MXN" : "Brasil · valores em R$"}
+                className={cn("px-2.5 h-8 rounded-md text-xs font-semibold transition-colors",
+                  country === c ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                {c === "MX" ? "🇲🇽 MXN" : "🇧🇷 R$"}
+              </button>
+            ))}
+          </div>
+        )}
 
         <Select value={filtro} onValueChange={(v) => setFiltro(v as FiltroPeriodo)}>
           <SelectTrigger className="w-44 h-9 text-xs bg-background/40">
