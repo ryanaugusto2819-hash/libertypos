@@ -52,22 +52,25 @@ Deno.serve(async (req) => {
     body: JSON.stringify({ p_chave: chave, p_de: de, p_ate: ate }),
   });
   if (!r.ok) return json({ error: `LibertyOffer respondeu ${r.status}`, detalhe: (await r.text()).slice(0, 300) }, 502);
-  const linhas = (await r.json()) as { offer_id: string; oferta: string; moeda: string; data: string; gasto: number | null; leads: number }[];
+  const linhas = (await r.json()) as { offer_id: string; oferta: string; moeda: string; data: string; gasto: number | null; leads: number; leads_meta: number; pedidos: number }[];
 
   const { data: produtos } = await db.from("produtos").select("id,nome,pais,libertyoffer_ofertas").eq("ativo", true);
   const { data: cat } = await db.from("fin_categorias").select("id").eq("tipo", "saida").ilike("nome", "tr%fego%").limit(1).maybeSingle();
   if (!cat) return json({ error: "Categoria de Tráfego não encontrada no Financeiro" }, 500);
 
   // Soma por produto e dia (um produto pode ter mais de uma oferta)
-  const porDia = new Map<string, { produto: any; data: string; gasto: number; leads: number; ofertas: Set<string>; semCambio: boolean }>();
+  // Leads: os da LEONA; se a LEONA não registrou (ou registrou menos leads que vendas), as conversas iniciadas da Meta
+  const porDia = new Map<string, { produto: any; data: string; gasto: number; leads: number; leadsMeta: number; ofertas: Set<string>; semCambio: boolean }>();
   const semProduto = new Set<string>();
   for (const l of linhas) {
     const p = (produtos ?? []).find((x: any) => (x.libertyoffer_ofertas ?? []).includes(l.offer_id));
     if (!p) { semProduto.add(l.oferta); continue; }
     const k = `${p.id}:${l.data}`;
-    const it = porDia.get(k) ?? { produto: p, data: l.data, gasto: 0, leads: 0, ofertas: new Set<string>(), semCambio: false };
+    const it = porDia.get(k) ?? { produto: p, data: l.data, gasto: 0, leads: 0, leadsMeta: 0, ofertas: new Set<string>(), semCambio: false };
     if (l.gasto === null) it.semCambio = true; else it.gasto += Number(l.gasto) || 0;
-    it.leads += Number(l.leads) || 0;
+    const leona = Number(l.leads) || 0, meta = Number(l.leads_meta) || 0, vendas = Number(l.pedidos) || 0;
+    it.leads += leona > 0 && leona >= vendas ? leona : Math.max(leona, meta);
+    if (!(leona > 0 && leona >= vendas) && meta > leona) it.leadsMeta += 1;
     it.ofertas.add(l.oferta);
     porDia.set(k, it);
   }
@@ -96,6 +99,7 @@ Deno.serve(async (req) => {
     periodo: { de, ate }, dias_com_dados: porDia.size, gastos_gravados: gastos.length,
     gasto_total: Math.round(gastos.reduce((s, g) => s + g.valor, 0) * 100) / 100,
     leads_total: leads.reduce((s, l) => s + l.leads, 0),
+    dias_com_leads_da_meta: [...porDia.values()].filter((d) => d.leadsMeta > 0).map((d) => `${d.produto.nome} ${d.data}`),
     sem_cambio: [...porDia.values()].filter((d) => d.semCambio).map((d) => `${d.produto.nome} ${d.data}`),
     ofertas_sem_produto: [...semProduto],
   };
