@@ -21,6 +21,7 @@ import { Resumo } from "@/components/financeiro/Resumo";
 import { Movimentos } from "@/components/financeiro/Movimentos";
 import { MovimentoDialog } from "@/components/financeiro/MovimentoDialog";
 import { Configuracoes } from "@/components/financeiro/Configuracoes";
+import { MoedaToggle, mxnParaReais, useVerEmReais } from "@/components/MoedaToggle";
 
 type Aba = "resumo" | "entradas" | "saidas" | "config";
 type Filtro = "hoje" | "ontem" | "7" | "30" | "mes" | "mes_passado" | "90" | "ano" | "custom";
@@ -73,6 +74,7 @@ const Financeiro = () => {
     return ABAS.some(([x]) => x === a) ? a : "resumo";
   });
   const [pais, setPais] = useState<Pais>(country === "BR" ? "BR" : "MX");
+  const [emReais, setEmReais] = useVerEmReais();
   const [filtro, setFiltro] = useState<Filtro>("mes");
   const [ini, setIni] = useState<Date | undefined>();
   const [fim, setFim] = useState<Date | undefined>();
@@ -111,7 +113,8 @@ const Financeiro = () => {
   const periodo = useMemo(() => calcularPeriodo(filtro, hoje, ini, fim), [filtro, hoje, ini, fim]);
   const resumo = useMemo(() => calcularResumo(lancs, pedidos, categorias, periodo, taxa), [lancs, pedidos, categorias, periodo, taxa]);
   const taxaReal = useMemo(() => taxaRealHistorica(pedidos, hoje), [pedidos, hoje]);
-  const moeda = (n: number) => formatarMoeda(n, MOEDA[pais]);
+  const converter = pais === "MX" && emReais;
+  const moeda = (n: number) => (converter ? formatarMoeda(mxnParaReais(n), "BRL") : formatarMoeda(n, MOEDA[pais]));
 
   // O cargo chega um instante depois do login: espera antes de decidir se pode ver a página
   if (carregandoAuth || (user && role === null)) {
@@ -136,15 +139,7 @@ const Financeiro = () => {
           ))}
         </div>
 
-        <div className="flex items-center rounded-lg bg-background/60 border border-border p-0.5">
-          {(["MX", "BR"] as Pais[]).map((p) => (
-            <button key={p} onClick={() => setPais(p)} title={p === "MX" ? "México · valores em MXN" : "Brasil · valores em R$"}
-              className={cn("px-2.5 h-8 rounded-md text-xs font-semibold transition-colors",
-                pais === p ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
-              {p === "MX" ? "🇲🇽 MXN" : "🇧🇷 R$"}
-            </button>
-          ))}
-        </div>
+        {pais === "MX" && <MoedaToggle emReais={emReais} onChange={setEmReais} />}
 
         {aba !== "config" && (
           <>
@@ -207,7 +202,7 @@ const Financeiro = () => {
                   <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={() => novo("entrada")}><ArrowUpCircle className="h-4 w-4" /> Lançar entrada</Button>
                 </div>
               )}
-              <Resumo r={resumo} lancs={lancs} categorias={categorias} periodo={periodo} moeda={moeda} codigoMoeda={MOEDA[pais]}
+              <Resumo r={resumo} lancs={lancs} categorias={categorias} periodo={periodo} moeda={moeda} codigoMoeda={converter ? "BRL" : MOEDA[pais]} fator={converter ? mxnParaReais(1) : 1}
                 taxaReal={taxaReal} onEditarTaxa={() => setAba("config")} onVerTudo={() => setAba("saidas")} />
             </div>
           )}

@@ -2,7 +2,7 @@ import { StatusPagamento, StatusEnvio, StatusCobranca } from "@/types/pedido";
 
 const COTACAO_UYU_BRL = 7.98; // 1 BRL = 7.98 UYU
 const COTACAO_ARS_BRL = 268.56; // 1 BRL = 268.56 ARS
-const COTACAO_MXN_BRL = 3.38; // 1 BRL ≈ 3.38 MXN (nov/2026)
+export const COTACAO_MXN_BRL = 3.38; // 1 BRL ≈ 3.38 MXN (nov/2026)
 const COTACAO_ARS_USD = 0.00083; // 1 ARS ≈ 0.00083 USD
 
 let _activePais: string = "UY";

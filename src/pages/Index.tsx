@@ -17,6 +17,7 @@ import { RecebimentosView } from "@/components/dashboard/RecebimentosView";
 import { type PedidoDash, type Periodo, dia, noPeriodo, periodoAnterior, somaDias } from "@/components/dashboard/metrics";
 import type { GastoAds, LeadDia } from "@/components/dashboard/analise";
 import { nomeBase, useProdutos } from "@/lib/produtos";
+import { MoedaToggle, mxnParaReais, useVerEmReais } from "@/components/MoedaToggle";
 
 type Visao = "vendas" | "recebimentos";
 type FiltroPeriodo = "hoje" | "ontem" | "7" | "15" | "30" | "mes" | "mes_passado" | "90" | "tudo" | "custom";
@@ -37,7 +38,8 @@ const ROTULOS: Record<FiltroPeriodo, string> = {
 const fmtData = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
 const Dashboard = () => {
-  const { country, setCountry, isCountryLocked } = useCountry();
+  const { country } = useCountry();
+  const [emReais, setEmReais] = useVerEmReais();
   const { user, isAdmin } = useAuth();
   const [pedidos, setPedidos] = useState<PedidoDash[]>([]);
   const [loading, setLoading] = useState(true);
@@ -160,15 +162,18 @@ const Dashboard = () => {
   const atualAnt = useMemo(() => base.filter((p) => noPeriodo(dia(p.data_entrada), anterior)), [base, anterior]);
 
   // Moeda: valores na moeda do país; no México mostra também o equivalente em reais
-  const moeda = (n: number) => formatValorPedido(n, country);
-  const moedaCurta = (n: number) => {
-    const sigla = country === "MX" ? "$" : "R$";
+  const converter = country === "MX" && emReais;
+  const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+  const moeda = (n: number) => (converter ? brl.format(mxnParaReais(n)) : formatValorPedido(n, country));
+  const moedaCurta = (v: number) => {
+    const n = converter ? mxnParaReais(v) : v;
+    const sigla = country === "MX" && !converter ? "$" : "R$";
     const a = Math.abs(n);
     if (a >= 1_000_000) return `${sigla}${(n / 1_000_000).toFixed(1).replace(".", ",")}M`;
     if (a >= 1_000) return `${sigla}${(n / 1_000).toFixed(a >= 10_000 ? 0 : 1).replace(".", ",")}k`;
     return `${sigla}${Math.round(n)}`;
   };
-  const emReais = country === "MX" ? (n: number) => `≈ ${formatCurrency(n)}` : undefined;
+  const equivalente = country === "MX" && !converter ? (n: number) => `≈ ${formatCurrency(n)}` : undefined;
 
   if (loading) {
     return (
@@ -196,17 +201,7 @@ const Dashboard = () => {
           ))}
         </div>
 
-        {!isCountryLocked && (
-          <div className="flex items-center rounded-lg bg-background/60 border border-border p-0.5">
-            {(["MX", "BR"] as const).map((c) => (
-              <button key={c} onClick={() => setCountry(c)} title={c === "MX" ? "México · valores em MXN" : "Brasil · valores em R$"}
-                className={cn("px-2.5 h-8 rounded-md text-xs font-semibold transition-colors",
-                  country === c ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
-                {c === "MX" ? "🇲🇽 MXN" : "🇧🇷 R$"}
-              </button>
-            ))}
-          </div>
-        )}
+        {country === "MX" && <MoedaToggle emReais={emReais} onChange={setEmReais} />}
 
         <Select value={filtro} onValueChange={(v) => setFiltro(v as FiltroPeriodo)}>
           <SelectTrigger className="w-44 h-9 text-xs bg-background/40">
@@ -261,10 +256,10 @@ const Dashboard = () => {
 
       {visao === "vendas" ? (
         <VendasView atual={atual} anterior={atualAnt} periodo={periodo} pais={country}
-          moeda={moeda} moedaCurta={moedaCurta} emReais={emReais} produtos={produtos} gastos={gastos} leads={leads} isAdmin={isAdmin} />
+          moeda={moeda} moedaCurta={moedaCurta} emReais={equivalente} produtos={produtos} gastos={gastos} leads={leads} isAdmin={isAdmin} />
       ) : (
         <RecebimentosView todos={base} periodo={periodo} hoje={hoje} pais={country}
-          moeda={moeda} moedaCurta={moedaCurta} emReais={emReais} produtos={produtos} isAdmin={isAdmin}
+          moeda={moeda} moedaCurta={moedaCurta} emReais={equivalente} produtos={produtos} isAdmin={isAdmin}
           onEstoqueMudou={() => recarregarProdutos()} />
       )}
     </div>

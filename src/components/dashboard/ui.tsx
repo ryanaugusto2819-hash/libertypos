@@ -56,7 +56,7 @@ export function StatCard({ titulo, valor, icone: Icon, cor = "258 90% 66%", deta
       </div>
       <div className="mt-3 flex items-end justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-xl font-bold tracking-tight leading-none text-card-foreground truncate tabular-nums">{valor}</p>
+          <p className={cn("font-bold tracking-tight leading-none text-card-foreground truncate tabular-nums", valor.length > 13 ? "text-base" : valor.length > 11 ? "text-lg" : "text-xl")} title={valor}>{valor}</p>
           <p className="text-[11px] font-medium mt-1.5 text-muted-foreground truncate">{titulo}</p>
           {detalhe && <p className="text-[10px] mt-0.5 text-muted-foreground/80 truncate">{detalhe}</p>}
         </div>

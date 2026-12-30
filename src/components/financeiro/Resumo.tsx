@@ -14,18 +14,19 @@ import {
 const VERDE = "hsl(var(--success))";
 const VERMELHO = "hsl(var(--destructive))";
 
-export function Resumo({ r, lancs, categorias, periodo, moeda, codigoMoeda, taxaReal, onEditarTaxa, onVerTudo }: {
+export function Resumo({ r, lancs, categorias, periodo, moeda, codigoMoeda, fator = 1, taxaReal, onEditarTaxa, onVerTudo }: {
   r: R;
   lancs: Lancamento[];
   categorias: Categoria[];
   periodo: Periodo;
   moeda: (n: number) => string;
   codigoMoeda: Moeda;
+  fator?: number; // conversão só para os rótulos dos gráficos (MXN → R$)
   taxaReal: { taxa: number; pedidos: number } | null;
   onEditarTaxa: () => void;
   onVerTudo: () => void;
 }) {
-  const curta = (n: number) => moedaCurta(n, codigoMoeda);
+  const curta = (n: number) => moedaCurta(n * fator, codigoMoeda);
   const [visao, setVisao] = useState<"mov" | "saldo">("mov");
   const fluxo = useMemo(() => fluxoDiario(lancs, periodo), [lancs, periodo]);
   const temFluxo = fluxo.some((d) => d.entradas || d.saidas);
