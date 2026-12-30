@@ -42,7 +42,6 @@ export function RecebimentosView({ todos, periodo, hoje, pais, moeda, moedaCurta
     const pend = ent.filter((p) => !pago(p));
     const pendAnt = entAnt.filter((p) => !pago(p));
     const taxas = taxasRecebimento(ent), taxasAnt = taxasRecebimento(entAnt);
-    const doPeriodo = todos.filter((p) => noPeriodo(dia(p.data_entrada), periodo));
 
     // Entregue e ainda não pago = cobrar agora (modelo pagar depois de receber)
     const cobrar = pend.filter((p) => p.status_envio === "entregue" || p.status_envio === "retirado");
@@ -77,9 +76,10 @@ export function RecebimentosView({ todos, periodo, hoje, pais, moeda, moedaCurta
       rec, recAnt, valorRec: soma(rec), valorRecAnt: soma(recAnt),
       pend, valorPend: soma(pend), valorPendAnt: soma(pendAnt),
       taxas, taxasAnt, cobrar,
-      prazos: prazos(doPeriodo), prazosAnt: prazos(entAnt),
-      transp: transportadoras(doPeriodo),
-      estados: estados(doPeriodo).filter((e) => e.enviados > 0),
+      // Logística e regiões: sempre o histórico completo (não depende do período)
+      prazos: prazos(todos),
+      transp: transportadoras(todos),
+      estados: estados(todos).filter((e) => e.enviados > 0),
       estoque: estoque(todos, produtos), valorCobrar: soma(cobrar), valorCobrarAnt: soma(cobrarAnt),
       abertoTotal, valorAbertoTotal: soma(abertoTotal),
       serie: serieDiaria(rec, periodo, dataRecebimento),
@@ -120,17 +120,17 @@ export function RecebimentosView({ todos, periodo, hoje, pais, moeda, moedaCurta
           dica="Pedidos entregues/retirados que ainda não foram pagos" />
       </div>
 
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-1 pt-1">Logística e regiões · todo o histórico</p>
+
       {/* Prazos */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <StatCard titulo="Prazo médio de envio" valor={diasTxt(r.prazos.envio)} icone={Timer} cor="38 92% 52%" menorEhMelhor
-          delta={r.prazos.envio !== null && r.prazosAnt.envio !== null ? variacao(r.prazos.envio, r.prazosAnt.envio) : undefined}
           detalhe={`do pedido feito até a coleta · ${r.prazos.nEnvio} pedidos`}
           dica="Dias entre a data do pedido e a data em que ele foi coletado/enviado" />
         <StatCard titulo="Prazo de entrega estimado" valor={diasTxt(r.prazos.estimado)} icone={CalendarClock} cor="200 85% 55%"
           detalhe={`o que a transportadora prometeu · ${r.prazos.nEstimado} guias`}
           dica="Prazo do serviço escolhido na Skydropx ao gerar a guia (da coleta até a previsão de entrega)" />
         <StatCard titulo="Prazo de entrega real" valor={diasTxt(r.prazos.real)} icone={CalendarCheck2} cor="152 69% 45%" menorEhMelhor
-          delta={r.prazos.real !== null && r.prazosAnt.real !== null ? variacao(r.prazos.real, r.prazosAnt.real) : undefined}
           detalhe={r.prazos.real !== null && r.prazos.estimado !== null
             ? `${r.prazos.real <= r.prazos.estimado ? "dentro" : "acima"} do estimado · ${r.prazos.nReal} entregues`
             : `${r.prazos.nReal} entregues`}
@@ -141,9 +141,9 @@ export function RecebimentosView({ todos, periodo, hoje, pais, moeda, moedaCurta
 
       {/* Transportadoras */}
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-3">
-        <ChartCard className="xl:col-span-2" titulo="Pedidos enviados por transportadora" subtitulo="Pedidos do período que já saíram">
+        <ChartCard className="xl:col-span-2" titulo="Pedidos enviados por transportadora" subtitulo="Todos os pedidos que já saíram">
           <Ranking itens={r.transp.map((t) => ({ nome: t.nome, valor: t.enviados, qtd: t.enviados }))} semQtd cor="var(--chart-1)"
-            formatar={(n) => `${n} pedido${n === 1 ? "" : "s"}`} vazio="Nenhum pedido enviado no período." />
+            formatar={(n) => `${n} pedido${n === 1 ? "" : "s"}`} vazio="Nenhum pedido enviado ainda." />
         </ChartCard>
         <ChartCard className="xl:col-span-3" titulo="Eficiência de entrega por transportadora"
           subtitulo="Eficiência = entregues ÷ (entregues + devolução + problema no envio)">
@@ -180,7 +180,7 @@ export function RecebimentosView({ todos, periodo, hoje, pais, moeda, moedaCurta
                 </tbody>
               </table>
             </div>
-          ) : <Vazio texto="Nenhum pedido enviado no período." />}
+          ) : <Vazio texto="Nenhum pedido enviado ainda." />}
         </ChartCard>
       </div>
 
@@ -375,7 +375,7 @@ function TabelaRegiao({ titulo, subtitulo, linhas, rotulo }: {
             </tbody>
           </table>
         </div>
-      ) : <Vazio texto="Nenhum pedido enviado no período." />}
+      ) : <Vazio texto="Nenhum pedido enviado ainda." />}
     </ChartCard>
   );
 }
