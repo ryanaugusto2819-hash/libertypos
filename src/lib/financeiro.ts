@@ -1,21 +1,18 @@
-// Núcleo do Financeiro: tipos, leitura/gravação no Supabase, filtros, conversão de moeda e agrupamentos.
+// Núcleo do Financeiro: tipos, leitura/gravação no Supabase e os cálculos de caixa, faturamento e lucro.
 import { supabase } from "@/integrations/supabase/client";
 import { somaDias, type Periodo } from "@/components/dashboard/metrics";
 
 export type TipoLanc = "entrada" | "saida";
-export type StatusLanc = "pago" | "pendente";
-export type Grupo = "receita" | "custo_variavel" | "despesa_operacional" | "impostos" | "investimentos" | "outros";
-export type Visao = "BR" | "MX" | "TODOS"; // TODOS = consolidado em R$
-export type Regime = "competencia" | "caixa";
+export type Pais = "BR" | "MX";
+export type Moeda = "BRL" | "MXN";
 
 export interface Categoria {
   id: string;
   nome: string;
   tipo: TipoLanc;
-  grupo: Grupo;
-  cor: string | null;
   ativo: boolean;
   ordem: number;
+  conta_no_lucro: boolean;
 }
 
 export interface Lancamento {
@@ -23,48 +20,52 @@ export interface Lancamento {
   tipo: TipoLanc;
   descricao: string;
   valor: number;
-  moeda: "BRL" | "MXN";
-  pais: "BR" | "MX" | null;
+  moeda: Moeda;
+  pais: Pais | null;
   categoria_id: string | null;
   data: string;
-  vencimento: string | null;
-  data_pagamento: string | null;
-  status: StatusLanc;
-  forma_pagamento: string | null;
-  contraparte: string | null;
+  plataforma: string | null;
+  pedido_id: string | null;
   observacoes: string | null;
   origem: string;
-  origem_ref: string | null;
   created_at: string;
 }
 
-export type NovoLancamento = Omit<Lancamento, "id" | "created_at" | "origem" | "origem_ref"> & { origem?: string };
+/** O mínimo do pedido que o Financeiro usa. */
+export interface PedidoFin {
+  id: string;
+  nome: string;
+  produto: string;
+  valor: number;
+  data_entrada: string;
+  data_pagamento: string | null;
+  status_pagamento: string;
+  status_envio: string;
+}
 
-export const GRUPOS: Record<Grupo, { nome: string; ordem: number; sinal: 1 | -1 }> = {
-  receita: { nome: "Receitas", ordem: 1, sinal: 1 },
-  custo_variavel: { nome: "Custos variáveis", ordem: 2, sinal: -1 },
-  despesa_operacional: { nome: "Despesas operacionais", ordem: 3, sinal: -1 },
-  impostos: { nome: "Impostos", ordem: 4, sinal: -1 },
-  investimentos: { nome: "Investimentos", ordem: 5, sinal: -1 },
-  outros: { nome: "Outros", ordem: 6, sinal: -1 },
-};
+export const MOEDA: Record<Pais, Moeda> = { BR: "BRL", MX: "MXN" };
 
-/** 1 BRL ≈ 3,38 MXN (mesma cotação usada no resto do painel). */
-export const COTACAO_MXN_BRL = 3.38;
+/** Sugestões de plataforma para as saídas (o campo aceita qualquer texto). */
+export const PLATAFORMAS = [
+  "Meta Ads", "TikTok Ads", "Google Ads", "XPag", "Mercado Pago", "Skydropx", "SuperFrete", "Correios",
+  "LEONA", "OpenAI", "Supabase", "Vercel", "Fornecedor", "Banco", "Outra",
+];
 
 // fin_* ainda não estão nos tipos gerados do Supabase
 const db = supabase as any;
 
 export async function carregarCategorias(): Promise<Categoria[]> {
-  const { data, error } = await db.from("fin_categorias").select("*").order("tipo").order("ordem").order("nome");
+  const { data, error } = await db.from("fin_categorias").select("id,nome,tipo,ativo,ordem,conta_no_lucro").order("ordem").order("nome");
   if (error) throw error;
   return data ?? [];
 }
 
-export async function carregarLancamentos(): Promise<Lancamento[]> {
+export async function carregarLancamentos(pais: Pais): Promise<Lancamento[]> {
   const todos: Lancamento[] = [];
   for (let de = 0; de < 50_000; de += 1000) {
-    const { data, error } = await db.from("fin_lancamentos").select("*").order("data", { ascending: false }).range(de, de + 999);
+    const { data, error } = await db.from("fin_lancamentos")
+      .select("id,tipo,descricao,valor,moeda,pais,categoria_id,data,plataforma,pedido_id,observacoes,origem,created_at")
+      .eq("pais", pais).order("data", { ascending: false }).order("created_at", { ascending: false }).range(de, de + 999);
     if (error) throw error;
     todos.push(...(data ?? []).map((l: any) => ({ ...l, valor: Number(l.valor) || 0 })));
     if (!data || data.length < 1000) break;
@@ -72,9 +73,32 @@ export async function carregarLancamentos(): Promise<Lancamento[]> {
   return todos;
 }
 
+export async function carregarPedidos(pais: Pais): Promise<PedidoFin[]> {
+  const todos: PedidoFin[] = [];
+  for (let de = 0; de < 100_000; de += 1000) {
+    const { data, error } = await db.from("pedidos")
+      .select("id,nome,produto,valor,data_entrada,data_pagamento,status_pagamento,status_envio")
+      .eq("pais", pais).order("data_entrada", { ascending: false }).range(de, de + 999);
+    if (error) throw error;
+    todos.push(...(data ?? []).map((p: any) => ({ ...p, valor: Number(p.valor) || 0 })));
+    if (!data || data.length < 1000) break;
+  }
+  return todos;
+}
+
+export async function carregarTaxa(pais: Pais): Promise<number> {
+  const { data } = await db.from("fin_config").select("taxa_recebimento").eq("pais", pais).maybeSingle();
+  return data ? Number(data.taxa_recebimento) : 50;
+}
+
+export async function salvarTaxa(pais: Pais, taxa: number) {
+  const { error } = await db.from("fin_config").upsert({ pais, taxa_recebimento: taxa, updated_at: new Date().toISOString() });
+  if (error) throw error;
+}
+
 export async function salvarLancamento(l: Partial<Lancamento> & { id?: string }) {
   const { id, created_at, ...dados } = l as any;
-  const q = id ? db.from("fin_lancamentos").update(dados).eq("id", id) : db.from("fin_lancamentos").insert(dados);
+  const q = id ? db.from("fin_lancamentos").update(dados).eq("id", id) : db.from("fin_lancamentos").insert({ ...dados, status: "pago" });
   const { error } = await q;
   if (error) throw error;
 }
@@ -86,120 +110,114 @@ export async function excluirLancamento(id: string) {
 
 export async function salvarCategoria(c: Partial<Categoria> & { id?: string }) {
   const { id, ...dados } = c as any;
-  const q = id ? db.from("fin_categorias").update(dados).eq("id", id) : db.from("fin_categorias").insert(dados);
+  const q = id
+    ? db.from("fin_categorias").update(dados).eq("id", id)
+    : db.from("fin_categorias").insert({ grupo: c.tipo === "entrada" ? "receita" : "outros", ...dados });
   const { error } = await q;
   if (error) throw error;
 }
 
-export async function excluirCategoria(id: string) {
-  const { error } = await db.from("fin_categorias").delete().eq("id", id);
-  if (error) throw error;
-}
+// ---------- Formatação ----------
 
-// ---------- Moeda ----------
-
-/** Valor do lançamento na moeda da visão (consolidado converte MXN para R$). */
-export function valorNaVisao(l: Lancamento, visao: Visao): number {
-  if (visao === "TODOS" && l.moeda === "MXN") return l.valor / COTACAO_MXN_BRL;
-  return l.valor;
-}
-
-export function moedaDaVisao(visao: Visao): "BRL" | "MXN" {
-  return visao === "MX" ? "MXN" : "BRL";
-}
-
-export function formatarMoeda(n: number, moeda: "BRL" | "MXN") {
+export function formatarMoeda(n: number, moeda: Moeda) {
   return moeda === "MXN"
-    ? new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 2 }).format(n)
+    ? new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 2 }).format(n) + " MXN"
     : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2 }).format(n);
 }
 
-export function formatarCurto(n: number, moeda: "BRL" | "MXN") {
-  const s = moeda === "MXN" ? "$" : "R$";
-  const a = Math.abs(n);
-  const sinal = n < 0 ? "-" : "";
-  if (a >= 1_000_000) return `${sinal}${s}${(a / 1_000_000).toFixed(1).replace(".", ",")}M`;
-  if (a >= 1_000) return `${sinal}${s}${(a / 1_000).toFixed(a >= 10_000 ? 0 : 1).replace(".", ",")}k`;
-  return `${sinal}${s}${Math.round(a)}`;
+export const pct = (n: number) => `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+
+export const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+
+export const dataBR = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
+
+export const noPeriodo = (d: string | null, p: Periodo) => !!d && d >= p.inicio && d <= p.fim;
+
+// ---------- Cálculos ----------
+
+/** Pedido que conta como venda: tudo, menos cancelado. */
+export const contaComoVenda = (p: PedidoFin) => p.status_envio !== "cancelado";
+
+export interface LinhaCategoria { id: string | null; nome: string; valor: number; conta_no_lucro: boolean }
+
+export interface Resumo {
+  entradas: number;
+  saidas: number;
+  saldo: number;
+  faturamento: number;
+  pedidos: number;
+  ticketMedio: number;
+  taxa: number;
+  recebimentoEstimado: number;
+  custos: number;            // saídas que contam no lucro (sem retiradas)
+  retiradas: number;         // saídas que não contam no lucro
+  lucroEstimado: number;
+  lucroReal: number;
+  margemEstimada: number | null;
+  margemReal: number | null;
+  saidasPorCategoria: LinhaCategoria[];
+  trafego: number;
+  custoTrafegoPorPedido: number | null;
+  roas: number | null;       // faturamento / tráfego
+  recebidoNosPedidos: number; // pedidos marcados como pagos no período (conferência)
 }
 
-// ---------- Filtros ----------
+export function calcularResumo(lancs: Lancamento[], pedidos: PedidoFin[], cats: Categoria[], p: Periodo, taxa: number): Resumo {
+  const cat = new Map(cats.map((c) => [c.id, c]));
+  const doPeriodo = lancs.filter((l) => noPeriodo(l.data, p));
+  const entradas = doPeriodo.filter((l) => l.tipo === "entrada").reduce((s, l) => s + l.valor, 0);
+  const saidasL = doPeriodo.filter((l) => l.tipo === "saida");
+  const saidas = saidasL.reduce((s, l) => s + l.valor, 0);
 
-/** Lançamentos que pertencem à visão: no Brasil/México entram os do país; no consolidado, todos. */
-export function daVisao(l: Lancamento, visao: Visao) {
-  if (visao === "TODOS") return true;
-  if (l.pais) return l.pais === visao;
-  return moedaDaVisao(visao) === l.moeda; // lançamento geral: entra pela moeda
-}
-
-/** Data que conta no regime: competência = data do lançamento; caixa = data do pagamento (só pagos). */
-export function dataNoRegime(l: Lancamento, regime: Regime): string | null {
-  return regime === "caixa" ? (l.status === "pago" ? l.data_pagamento ?? l.data : null) : l.data;
-}
-
-export function noPeriodo(d: string | null, p: Periodo) {
-  return !!d && d >= p.inicio && d <= p.fim;
-}
-
-export const hojeSP = () =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
-
-/** Lançamento pendente com vencimento (ou data) já passado. */
-export function vencido(l: Lancamento, hoje: string) {
-  return l.status === "pendente" && (l.vencimento ?? l.data) < hoje;
-}
-
-// ---------- Agrupamentos ----------
-
-export function mesDe(d: string) {
-  return d.slice(0, 7);
-}
-
-export const NOMES_MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
-export const rotuloMes = (m: string) => `${NOMES_MES[Number(m.slice(5, 7)) - 1]}/${m.slice(2, 4)}`;
-
-/** Lista dos meses (AAAA-MM) cobertos pelo período. */
-export function mesesDoPeriodo(p: Periodo): string[] {
-  const out: string[] = [];
-  let m = mesDe(p.inicio);
-  const fim = mesDe(p.fim);
-  while (m <= fim && out.length < 60) {
-    out.push(m);
-    const [y, mm] = m.split("-").map(Number);
-    m = mm === 12 ? `${y + 1}-01` : `${y}-${String(mm + 1).padStart(2, "0")}`;
+  const porCat = new Map<string, LinhaCategoria>();
+  for (const l of saidasL) {
+    const c = l.categoria_id ? cat.get(l.categoria_id) : undefined;
+    const k = c?.id ?? "sem";
+    const it = porCat.get(k) ?? { id: c?.id ?? null, nome: c?.nome ?? "Sem categoria", valor: 0, conta_no_lucro: c?.conta_no_lucro ?? true };
+    it.valor += l.valor;
+    porCat.set(k, it);
   }
-  return out;
+  const saidasPorCategoria = [...porCat.values()].sort((a, b) => b.valor - a.valor);
+  const retiradas = saidasPorCategoria.filter((c) => !c.conta_no_lucro).reduce((s, c) => s + c.valor, 0);
+  const custos = saidas - retiradas;
+  const trafego = saidasPorCategoria.filter((c) => /tr[aá]fego|an[uú]ncio/i.test(c.nome)).reduce((s, c) => s + c.valor, 0);
+
+  const vendas = pedidos.filter((x) => contaComoVenda(x) && noPeriodo(x.data_entrada, p));
+  const faturamento = vendas.reduce((s, x) => s + x.valor, 0);
+  const recebimentoEstimado = faturamento * (taxa / 100);
+  const lucroEstimado = recebimentoEstimado - custos;
+  const lucroReal = entradas - custos;
+  const recebidoNosPedidos = pedidos
+    .filter((x) => x.status_pagamento === "pago" && noPeriodo(x.data_pagamento, p))
+    .reduce((s, x) => s + x.valor, 0);
+
+  return {
+    entradas, saidas, saldo: entradas - saidas,
+    faturamento, pedidos: vendas.length, ticketMedio: vendas.length ? faturamento / vendas.length : 0,
+    taxa, recebimentoEstimado, custos, retiradas, lucroEstimado, lucroReal,
+    margemEstimada: recebimentoEstimado > 0 ? (lucroEstimado / recebimentoEstimado) * 100 : null,
+    margemReal: entradas > 0 ? (lucroReal / entradas) * 100 : null,
+    saidasPorCategoria, trafego,
+    custoTrafegoPorPedido: vendas.length && trafego ? trafego / vendas.length : null,
+    roas: trafego ? faturamento / trafego : null,
+    recebidoNosPedidos,
+  };
 }
 
-/** Série por dia (até 62 dias) ou por mês, com entradas e saídas. */
-export function serieFluxo(lista: Lancamento[], p: Periodo, regime: Regime, visao: Visao) {
-  const dias = Math.round((Date.parse(p.fim) - Date.parse(p.inicio)) / 86_400_000) + 1;
-  const porDia = dias <= 62;
-  const chaves: string[] = [];
-  if (porDia) for (let d = p.inicio; d <= p.fim; d = somaDias(d, 1)) chaves.push(d);
-  else chaves.push(...mesesDoPeriodo(p));
-  const mapa = new Map(chaves.map((k) => [k, { chave: k, entradas: 0, saidas: 0 }]));
-  for (const l of lista) {
-    const d = dataNoRegime(l, regime);
-    if (!d) continue;
-    const it = mapa.get(porDia ? d : mesDe(d));
-    if (!it) continue;
-    if (l.tipo === "entrada") it.entradas += valorNaVisao(l, visao);
-    else it.saidas += valorNaVisao(l, visao);
-  }
-  let acumulado = 0;
-  return [...mapa.values()].map((it) => {
-    acumulado += it.entradas - it.saidas;
-    return {
-      ...it,
-      resultado: it.entradas - it.saidas,
-      acumulado,
-      rotulo: porDia ? `${it.chave.slice(8, 10)}/${it.chave.slice(5, 7)}` : rotuloMes(it.chave),
-    };
-  });
+/**
+ * Taxa de recebimento real dos últimos 90 dias, ignorando os 21 dias mais recentes
+ * (pedido novo ainda não teve tempo de ser pago). Serve para calibrar a taxa estimada.
+ */
+export function taxaRealHistorica(pedidos: PedidoFin[], hoje: string) {
+  const ini = somaDias(hoje, -111), fim = somaDias(hoje, -21);
+  const base = pedidos.filter((x) => contaComoVenda(x) && x.data_entrada >= ini && x.data_entrada <= fim);
+  const total = base.reduce((s, x) => s + x.valor, 0);
+  if (base.length < 20 || !total) return null;
+  const pago = base.filter((x) => x.status_pagamento === "pago").reduce((s, x) => s + x.valor, 0);
+  return { taxa: (pago / total) * 100, pedidos: base.length, inicio: ini, fim };
 }
 
-/** Converte lançamentos em CSV (separador ;, para abrir direto no Excel em português). */
+/** CSV com separador ;, para abrir direto no Excel em português. */
 export function paraCSV(linhas: (string | number | null | undefined)[][]) {
   const esc = (v: unknown) => {
     if (v === null || v === undefined) return "";

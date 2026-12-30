@@ -160,6 +160,27 @@ const db: Db = {
       falhou(error);
       return (data ?? []).length > 0;
     },
+    async pedidos(pais) {
+      const todos: Row[] = [];
+      for (let de = 0; de < 100_000; de += 1000) {
+        const { data, error } = await supabase.from("pedidos")
+          .select("id, nome, valor, pais, data_entrada, data_pagamento, status_pagamento, status_envio")
+          .eq("pais", pais).order("created_at", { ascending: false }).range(de, de + 999);
+        falhou(error);
+        todos.push(...((data ?? []) as Row[]));
+        if (!data || data.length < 1000) break;
+      }
+      return todos;
+    },
+    async taxa(pais) {
+      const { data, error } = await supabase.from("fin_config").select("taxa_recebimento").eq("pais", pais).maybeSingle();
+      falhou(error);
+      return data ? Number(data.taxa_recebimento) : 50;
+    },
+    async salvarTaxa(pais, taxa) {
+      const { error } = await supabase.from("fin_config").upsert({ pais, taxa_recebimento: taxa, updated_at: new Date().toISOString() });
+      falhou(error);
+    },
   },
 };
 

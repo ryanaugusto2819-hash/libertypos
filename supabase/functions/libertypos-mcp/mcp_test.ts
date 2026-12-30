@@ -11,11 +11,13 @@ function bancoFalso() {
   const geradas: Row[] = [];
   const canceladas: string[] = [];
   const cats: Row[] = [
-    { id: "c1", nome: "Vendas", tipo: "entrada", grupo: "receita", ativo: true },
-    { id: "c2", nome: "Anúncios (Meta, TikTok...)", tipo: "saida", grupo: "despesa_operacional", ativo: true },
-    { id: "c3", nome: "Frete e envios", tipo: "saida", grupo: "custo_variavel", ativo: true },
+    { id: "c1", nome: "Recebimento de pedidos", tipo: "entrada", ativo: true, conta_no_lucro: true },
+    { id: "c2", nome: "Tráfego (anúncios)", tipo: "saida", ativo: true, conta_no_lucro: true },
+    { id: "c3", nome: "Frete e envio", tipo: "saida", ativo: true, conta_no_lucro: true },
+    { id: "c4", nome: "Retiradas dos sócios", tipo: "saida", ativo: true, conta_no_lucro: false },
   ];
   const lancs: Row[] = [];
+  const taxas: Record<string, number> = { MX: 50, BR: 50 };
   let n = 0;
   const db: Db = {
     async listarPedidos(f) {
@@ -60,6 +62,9 @@ function bancoFalso() {
       },
       async atualizarLancamento(id, d) { const l = lancs.find((x) => x.id === id); if (!l) return null; Object.assign(l, d); return l; },
       async excluirLancamento(id) { const i = lancs.findIndex((x) => x.id === id); if (i < 0) return false; lancs.splice(i, 1); return true; },
+      async pedidos(pais) { return pedidos.filter((p) => p.pais === pais); },
+      async taxa(pais) { return taxas[pais]; },
+      async salvarTaxa(pais, t) { taxas[pais] = t; },
     },
     frete: {
       async saldo() { return { saldo: 50, origem: { postal_code: "32400970" } }; },
@@ -78,7 +83,7 @@ function bancoFalso() {
       async atualizar() { return { superfrete_status: "posted", codigo_rastreamento: "AA123BR" }; },
     },
   };
-  return { db, pedidos, logs, geradas, canceladas, lancs };
+  return { db, pedidos, logs, geradas, canceladas, lancs, taxas };
 }
 
 async function chamar(db: Db, corpo: unknown, chave = CHAVE) {
@@ -110,7 +115,7 @@ Deno.test("initialize, notificação e tools/list", async () => {
   igual(ini.corpo.result.serverInfo.name, "libertypos", "nome");
   igual((await chamar(db, { jsonrpc: "2.0", method: "notifications/initialized" })).status, 202, "notificação");
   const lista = await chamar(db, { jsonrpc: "2.0", id: 2, method: "tools/list" });
-  igual(lista.corpo.result.tools.length, 19, "quantidade de ferramentas");
+  igual(lista.corpo.result.tools.length, 20, "quantidade de ferramentas");
   igual((await chamar(db, { jsonrpc: "2.0", id: 3, method: "foo" })).corpo.error.code, -32601, "método desconhecido");
 });
 
@@ -174,42 +179,54 @@ Deno.test("superfrete: cotar, gerar e cancelar direto (sem trava de confirmaçã
   igual(logs.filter((l) => ["gerar_etiqueta", "cancelar_etiqueta"].includes(l.ferramenta as string)).length, 3, "escritas registradas (2 gerar + 1 cancelar)");
 });
 
-Deno.test("financeiro: categorias, criar sem duplicar, resumo, listar, atualizar e excluir", async () => {
-  const { db, lancs } = bancoFalso();
+Deno.test("financeiro: lançar, não duplicar, resumo com lucro estimado e real, listar, atualizar e excluir", async () => {
+  const { db, lancs, pedidos } = bancoFalso();
   const call = async (name: string, args: Row) =>
     (await chamar(db, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })).corpo.result;
-  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const P = (i: number) => `00000000-0000-0000-0000-9${String(i).padStart(11, "0")}`;
+  // 50.000 MXN faturados em dez/26 (um cancelado não conta), 1 pedido do Brasil
+  pedidos.push(
+    { id: P(1), nome: "Ana", valor: 30000, pais: "MX", data_entrada: "2026-12-05", data_pagamento: "2026-12-10", status_pagamento: "pago", status_envio: "entregue" },
+    { id: P(2), nome: "Beto", valor: 20000, pais: "MX", data_entrada: "2026-12-06", data_pagamento: null, status_pagamento: "pendente", status_envio: "enviado" },
+    { id: P(3), nome: "Caio", valor: 9999, pais: "MX", data_entrada: "2026-12-07", data_pagamento: null, status_pagamento: "pendente", status_envio: "cancelado" },
+    { id: P(4), nome: "Duda", valor: 500, pais: "BR", data_entrada: "2026-12-07", data_pagamento: null, status_pagamento: "pendente", status_envio: "enviado" },
+  );
 
-  igual((await call("listar_categorias_financeiras", {})).structuredContent.categorias.length, 3, "categorias");
+  igual((await call("listar_categorias_financeiras", {})).structuredContent.categorias.length, 4, "categorias");
+  igual((await call("criar_lancamento", { tipo: "saida", descricao: "x", valor: 1 })).isError, true, "país é obrigatório");
 
-  // categoria por nome parcial e sem acento; referência externa evita duplicar
-  const a = await call("criar_lancamento", { tipo: "saida", descricao: "Meta Ads", valor: 100, categoria: "anuncios", referencia_externa: "meta-1" });
-  igual(a.structuredContent.lancamento.categoria, "Anúncios (Meta, TikTok...)", "categoria resolvida");
-  const b = await call("criar_lancamento", { tipo: "saida", descricao: "Meta Ads", valor: 150, categoria: "anuncios", referencia_externa: "meta-1" });
-  igual([b.structuredContent.atualizado, lancs.length, lancs[0].valor], [true, 1, 150], "mesma referência atualiza");
+  const a = await call("criar_lancamento", { tipo: "saida", pais: "MX", descricao: "Meta", valor: 4000, categoria: "trafego", plataforma: "Meta Ads", data: "2026-12-05", referencia_externa: "meta-1" });
+  igual([a.structuredContent.lancamento.categoria, a.structuredContent.lancamento.plataforma, a.structuredContent.lancamento.moeda], ["Tráfego (anúncios)", "Meta Ads", "MXN"], "saída com categoria e plataforma");
+  const b = await call("criar_lancamento", { tipo: "saida", pais: "MX", descricao: "Meta", valor: 5000, categoria: "trafego", plataforma: "Meta Ads", data: "2026-12-05", referencia_externa: "meta-1" });
+  igual([b.structuredContent.atualizado, lancs.length, lancs[0].valor], [true, 1, 5000], "mesma referência atualiza");
 
-  await call("criar_lancamento", { tipo: "entrada", descricao: "Vendas", valor: 1000, categoria: "Vendas" });
-  await call("criar_lancamento", { tipo: "saida", descricao: "Frete", valor: 50, categoria: "frete", status: "pendente", vencimento: "2020-01-01" });
-  await call("criar_lancamento", { tipo: "entrada", descricao: "Venda MX", valor: 338, pais: "MX", categoria: "Vendas" });
+  await call("criar_lancamento", { tipo: "saida", pais: "MX", descricao: "Skydropx", valor: 10000, categoria: "Frete", plataforma: "Skydropx", data: "2026-12-08" });
+  await call("criar_lancamento", { tipo: "saida", pais: "MX", descricao: "Retirada", valor: 2000, categoria: "Retiradas", data: "2026-12-09" });
+  const e = await call("criar_lancamento", { tipo: "entrada", pais: "MX", descricao: "OXXO Ana", valor: 30000, pedido_id: P(1), data: "2026-12-10" });
+  igual([e.structuredContent.lancamento.categoria, e.structuredContent.lancamento.pedido.nome], ["Recebimento de pedidos", "Ana"], "entrada ligada ao pedido");
 
-  const erroCat = await call("criar_lancamento", { tipo: "saida", descricao: "x", valor: 1, categoria: "inexistente" });
-  igual(erroCat.isError, true, "categoria inválida vira erro");
-  igual(lancs.length, 4, "não criou o inválido");
+  igual((await call("criar_lancamento", { tipo: "entrada", pais: "MX", descricao: "x", valor: 1, pedido_id: P(4) })).isError, true, "pedido de outro país");
+  igual((await call("criar_lancamento", { tipo: "entrada", pais: "MX", descricao: "x", valor: 1, plataforma: "XPag" })).isError, true, "plataforma só em saída");
+  igual((await call("criar_lancamento", { tipo: "saida", pais: "MX", descricao: "x", valor: 1, categoria: "inexistente" })).isError, true, "categoria inválida");
+  igual(lancs.length, 4, "não criou os inválidos");
 
-  const br = (await call("resumo_financeiro", { pais: "BR", data_inicio: "2000-01-01", data_fim: "2100-01-01" })).structuredContent;
-  igual([br.entradas, br.saidas, br.resultado, br.a_pagar.vencidos], [1000, 200, 800, 1], "resumo BR");
-  const tudo = (await call("resumo_financeiro", { pais: "TODOS", data_inicio: "2000-01-01", data_fim: "2100-01-01" })).structuredContent;
-  igual(tudo.entradas, 1100, "consolidado converte MXN (338 / 3,38 = 100)");
-  const caixa = (await call("resumo_financeiro", { pais: "BR", regime: "caixa", data_inicio: "2000-01-01", data_fim: "2100-01-01" })).structuredContent;
-  igual(caixa.saidas, 150, "caixa ignora o pendente");
+  const r = (await call("resumo_financeiro", { pais: "MX", data_inicio: "2026-12-01", data_fim: "2026-12-31" })).structuredContent;
+  igual([r.caixa.entrou, r.caixa.saiu, r.caixa.saldo], [30000, 17000, 13000], "caixa");
+  igual([r.faturamento.valor, r.faturamento.pedidos, r.recebimento_estimado], [50000, 2, 25000], "faturamento sem o cancelado e estimativa 50%");
+  igual([r.custos, r.retiradas, r.lucro_estimado.valor, r.lucro_real.valor], [15000, 2000, 10000, 15000], "lucro estimado e real (retirada fora)");
+  igual([r.trafego.valor, r.trafego.roas, r.conferencia_pedidos_pagos_no_periodo], [5000, 10, 30000], "tráfego, ROAS e conferência");
 
-  const venc = (await call("listar_lancamentos", { status: "vencido" })).structuredContent;
-  igual(venc.total, 1, "vencidos");
-  const fid = venc.lancamentos[0].id;
-  const pg = (await call("atualizar_lancamento", { id: fid, status: "pago" })).structuredContent;
-  igual([pg.lancamento.status, pg.lancamento.data_pagamento], ["pago", hoje], "baixa com data de hoje");
+  await call("definir_taxa_recebimento", { pais: "MX", taxa: 40 });
+  const r2 = (await call("resumo_financeiro", { pais: "MX", data_inicio: "2026-12-01", data_fim: "2026-12-31" })).structuredContent;
+  igual([r2.recebimento_estimado, r2.lucro_estimado.valor], [20000, 5000], "nova taxa: 50.000 × 40% − 15.000");
+
+  const saidas = (await call("listar_lancamentos", { pais: "MX", tipo: "saida", plataforma: "meta ads" })).structuredContent;
+  igual([saidas.total, saidas.totais.saidas], [1, 5000], "filtro por plataforma");
+  const fid = saidas.lancamentos[0].id;
+  const at = (await call("atualizar_lancamento", { id: fid, plataforma: "TikTok Ads", valor: 6000 })).structuredContent;
+  igual([at.lancamento.plataforma, at.lancamento.valor], ["TikTok Ads", 6000], "atualizou");
 
   igual((await call("excluir_lancamento", { id: fid })).structuredContent.excluido, true, "excluiu");
   igual((await call("excluir_lancamento", { id: fid })).isError, true, "excluir de novo dá erro");
-  igual((await call("criar_categoria_financeira", { nome: "vendas", tipo: "entrada" })).structuredContent.criada, false, "não duplica categoria");
+  igual((await call("criar_categoria_financeira", { nome: "recebimento de pedidos", tipo: "entrada" })).structuredContent.criada, false, "não duplica categoria");
 });
