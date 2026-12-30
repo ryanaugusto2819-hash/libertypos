@@ -122,8 +122,36 @@ export async function salvarCategoria(c: Partial<Categoria> & { id?: string }) {
 
 export function formatarMoeda(n: number, moeda: Moeda) {
   return moeda === "MXN"
-    ? new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 2 }).format(n) + " MXN"
+    ? new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 2 }).format(n)
     : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2 }).format(n);
+}
+
+/** Valor curto para eixos de gráfico: $12,5k / R$1,2M. */
+export function moedaCurta(n: number, moeda: Moeda) {
+  const s = moeda === "MXN" ? "$" : "R$";
+  const a = Math.abs(n), sinal = n < 0 ? "-" : "";
+  if (a >= 1_000_000) return `${sinal}${s}${(a / 1_000_000).toFixed(1).replace(".", ",")}M`;
+  if (a >= 1_000) return `${sinal}${s}${(a / 1_000).toFixed(a >= 10_000 ? 0 : 1).replace(".", ",")}k`;
+  return `${sinal}${s}${Math.round(a)}`;
+}
+
+/** Entradas, saídas e saldo acumulado por dia do período. */
+export function fluxoDiario(lancs: Lancamento[], p: Periodo) {
+  const mapa = new Map<string, { entradas: number; saidas: number }>();
+  for (const l of lancs) {
+    if (!noPeriodo(l.data, p)) continue;
+    const it = mapa.get(l.data) ?? { entradas: 0, saidas: 0 };
+    if (l.tipo === "entrada") it.entradas += l.valor; else it.saidas += l.valor;
+    mapa.set(l.data, it);
+  }
+  const out: { rotulo: string; entradas: number; saidas: number; saldo: number }[] = [];
+  let acumulado = 0;
+  for (let d = p.inicio; d <= p.fim && out.length < 400; d = somaDias(d, 1)) {
+    const it = mapa.get(d) ?? { entradas: 0, saidas: 0 };
+    acumulado += it.entradas - it.saidas;
+    out.push({ rotulo: `${d.slice(8, 10)}/${d.slice(5, 7)}`, entradas: it.entradas, saidas: it.saidas, saldo: acumulado });
+  }
+  return out;
 }
 
 export const pct = (n: number) => `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;

@@ -74,7 +74,20 @@ export function Movimentos({ tipo, lancs, categorias, pedidos, periodo, moeda, o
     }
   };
 
+  const totalPeriodo = doTipo.reduce((s, l) => s + l.valor, 0);
+  const porCat = new Map<string, number>();
+  for (const l of doTipo) { const k = nomeCat.get(l.categoria_id ?? "") ?? "Sem categoria"; porCat.set(k, (porCat.get(k) ?? 0) + l.valor); }
+  const maior = [...porCat.entries()].sort((a, b) => b[1] - a[1])[0];
+  const vinculados = entrada ? doTipo.filter((l) => l.pedido_id).length : doTipo.filter((l) => l.plataforma).length;
+
   return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Resumo rotulo={entrada ? "Total de entradas" : "Total de saídas"} valor={moeda(totalPeriodo)} forte cor={entrada ? "text-success" : "text-destructive"} />
+        <Resumo rotulo="Lançamentos" valor={String(doTipo.length)} sub={doTipo.length ? `média de ${moeda(totalPeriodo / doTipo.length)}` : undefined} />
+        <Resumo rotulo={entrada ? "Maior origem" : "Maior gasto"} valor={maior ? maior[0] : "—"} sub={maior ? moeda(maior[1]) : undefined} />
+        <Resumo rotulo={entrada ? "Ligadas a um pedido" : "Com plataforma"} valor={doTipo.length ? `${vinculados} de ${doTipo.length}` : "—"} />
+      </div>
     <div className="panel p-3 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[200px]">
@@ -109,7 +122,7 @@ export function Movimentos({ tipo, lancs, categorias, pedidos, periodo, moeda, o
       <div className="overflow-x-auto">
         <table className="w-full text-xs">
           <thead>
-            <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border">
+            <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border bg-muted/30">
               <th className="py-2 pr-3 font-semibold">Data</th>
               <th className="py-2 pr-3 font-semibold">Categoria</th>
               {entrada && <th className="py-2 pr-3 font-semibold">Pedido</th>}
@@ -175,6 +188,17 @@ export function Movimentos({ tipo, lancs, categorias, pedidos, periodo, moeda, o
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+    </div>
+  );
+}
+
+function Resumo({ rotulo, valor, sub, forte, cor }: { rotulo: string; valor: string; sub?: string; forte?: boolean; cor?: string }) {
+  return (
+    <div className="panel px-4 py-3 min-w-0">
+      <p className="text-[11px] text-muted-foreground">{rotulo}</p>
+      <p className={`mt-0.5 truncate tabular-nums ${forte ? "text-xl font-bold" : "text-base font-semibold"} ${cor ?? ""}`}>{valor}</p>
+      {sub && <p className="text-[11px] text-muted-foreground truncate">{sub}</p>}
     </div>
   );
 }

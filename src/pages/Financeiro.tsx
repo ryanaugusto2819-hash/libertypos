@@ -124,6 +124,7 @@ const Financeiro = () => {
 
   return (
     <div className="space-y-3">
+      {/* Barra única: abas, país, período e ação */}
       <div className="panel p-2.5 flex flex-wrap items-center gap-2">
         <div className="flex items-center rounded-lg bg-background/60 border border-border p-0.5 overflow-x-auto">
           {ABAS.map(([a, l, I]) => (
@@ -134,25 +135,13 @@ const Financeiro = () => {
             </button>
           ))}
         </div>
-        <div className="flex-1" />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size="sm" className="h-9 gap-1.5 text-xs"><Plus className="h-4 w-4" /> Lançar</Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => novo("saida")}><ArrowDownCircle className="h-4 w-4 mr-2 text-destructive" /> Saída (gasto)</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => novo("entrada")}><ArrowUpCircle className="h-4 w-4 mr-2 text-success" /> Entrada (recebimento)</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
 
-      <div className="panel p-2.5 flex flex-wrap items-center gap-2">
         <div className="flex items-center rounded-lg bg-background/60 border border-border p-0.5">
           {(["MX", "BR"] as Pais[]).map((p) => (
-            <button key={p} onClick={() => setPais(p)}
-              className={cn("px-3 h-8 rounded-md text-xs font-semibold transition-colors",
-                pais === p ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground")}>
-              {p === "MX" ? "🇲🇽 México (MXN)" : "🇧🇷 Brasil (R$)"}
+            <button key={p} onClick={() => setPais(p)} title={p === "MX" ? "México · valores em MXN" : "Brasil · valores em R$"}
+              className={cn("px-2.5 h-8 rounded-md text-xs font-semibold transition-colors",
+                pais === p ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+              {p === "MX" ? "🇲🇽 MXN" : "🇧🇷 R$"}
             </button>
           ))}
         </div>
@@ -160,7 +149,7 @@ const Financeiro = () => {
         {aba !== "config" && (
           <>
             <Select value={filtro} onValueChange={(v) => setFiltro(v as Filtro)}>
-              <SelectTrigger className="h-9 w-44 text-xs bg-background/40"><CalendarIcon className="h-3.5 w-3.5 mr-1.5" /><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-9 w-40 text-xs bg-background/40"><CalendarIcon className="h-3.5 w-3.5 mr-1.5" /><SelectValue /></SelectTrigger>
               <SelectContent>
                 {(Object.keys(ROTULOS) as Filtro[]).map((f) => <SelectItem key={f} value={f}>{ROTULOS[f]}</SelectItem>)}
               </SelectContent>
@@ -181,10 +170,20 @@ const Financeiro = () => {
                 </PopoverContent>
               </Popover>
             )}
-            <div className="flex-1" />
-            <span className="text-[11px] text-muted-foreground">{dataBR(periodo.inicio)} a {dataBR(periodo.fim)}</span>
+            <span className="hidden md:inline text-[11px] text-muted-foreground">{dataBR(periodo.inicio)} – {dataBR(periodo.fim)}</span>
           </>
         )}
+
+        <div className="flex-1" />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" className="h-9 gap-1.5 text-xs"><Plus className="h-4 w-4" /> Lançar</Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => novo("saida")}><ArrowDownCircle className="h-4 w-4 mr-2 text-destructive" /> Saída (gasto)</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => novo("entrada")}><ArrowUpCircle className="h-4 w-4 mr-2 text-success" /> Entrada (recebimento)</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       {carregando ? (
@@ -195,9 +194,9 @@ const Financeiro = () => {
       ) : (
         <>
           {aba === "resumo" && (
-            <>
+            <div className="space-y-3">
               {!lancs.length && (
-                <div className="panel p-4 flex flex-wrap items-center gap-3 border-primary/40 bg-gradient-to-r from-primary/10 to-transparent mb-3">
+                <div className="panel p-4 flex flex-wrap items-center gap-3 border-primary/30 bg-gradient-to-r from-primary/10 to-transparent">
                   <div className="flex-1 min-w-[220px]">
                     <p className="text-sm font-bold text-card-foreground">Ainda não há entradas nem saídas lançadas</p>
                     <p className="text-xs text-muted-foreground">
@@ -208,8 +207,9 @@ const Financeiro = () => {
                   <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={() => novo("entrada")}><ArrowUpCircle className="h-4 w-4" /> Lançar entrada</Button>
                 </div>
               )}
-              <Resumo r={resumo} moeda={moeda} taxaReal={taxaReal} onEditarTaxa={() => setAba("config")} />
-            </>
+              <Resumo r={resumo} lancs={lancs} categorias={categorias} periodo={periodo} moeda={moeda} codigoMoeda={MOEDA[pais]}
+                taxaReal={taxaReal} onEditarTaxa={() => setAba("config")} onVerTudo={() => setAba("saidas")} />
+            </div>
           )}
           {(aba === "entradas" || aba === "saidas") && (
             <Movimentos tipo={aba === "entradas" ? "entrada" : "saida"} lancs={lancs} categorias={categorias} pedidos={pedidos}
