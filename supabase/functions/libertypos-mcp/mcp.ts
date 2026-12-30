@@ -5,7 +5,7 @@ export const STATUS_PAGAMENTO = ["pago", "pendente"];
 export const STATUS_ENVIO = [
   "não enviado", "enviado", "a retirar", "retirado", "a enviar",
   "saldo de expedição insuficiente", "em separação", "entregue", "em devolução",
-  "devolvido", "sem estoque", "aguardando retirada", "cancelado",
+  "devolvido", "sem estoque", "aguardando retirada", "problema no envio", "cancelado",
 ];
 export const STATUS_COBRANCA = [
   "pendente", "pre enviado", "funil enviado", "funil a retirar", "funil retirado",
@@ -62,6 +62,9 @@ export interface Fin {
   pedidos(pais: string): Promise<Row[]>; // id, nome, valor, pais, data_entrada, data_pagamento, status_pagamento, status_envio
   taxa(pais: string): Promise<number>;
   salvarTaxa(pais: string, taxa: number): Promise<void>;
+  produtos(pais?: string): Promise<Row[]>;
+  atualizarEstoque(id: string, estoque: number): Promise<Row | null>;
+  salvarLeads(linha: { data: string; pais: string; produto_id: string; leads: number }): Promise<void>;
 }
 
 /** Operações da SuperFrete (implementadas em index.ts com sf_core.ts). Erros lançados têm mensagem amigável. */
@@ -445,6 +448,7 @@ export const FERRAMENTAS = [
         categoria: { type: "string", description: "Nome ou id (veja listar_categorias_financeiras). Padrão: entrada = Recebimento de pedidos." },
         plataforma: { type: "string", description: "Só saídas. Ex.: Meta Ads, TikTok Ads, XPag, Skydropx, SuperFrete, LEONA." },
         pedido_id: { type: "string", description: "Só entradas. ID (UUID) do pedido que pagou (veja listar_pedidos)." },
+        produto: { type: "string", description: "Só saídas. Nome ou id do produto (VigorMax, MenoVita...). No tráfego, permite o CPA por produto." },
         data: { type: "string", description: "Dia em que o dinheiro entrou/saiu, AAAA-MM-DD. Padrão: hoje (Brasília)." },
         observacoes: { type: "string" },
         referencia_externa: { type: "string", description: "Identificador único na origem, para não duplicar." },
@@ -467,6 +471,7 @@ export const FERRAMENTAS = [
         categoria: { type: "string", description: "Nome ou id da categoria." },
         plataforma: { type: "string" },
         pedido_id: { type: "string" },
+        produto: { type: "string", description: "Só saídas. Nome ou id do produto; vazio tira o produto." },
         data: { type: "string" },
         observacoes: { type: "string" },
       },
@@ -504,11 +509,60 @@ export const FERRAMENTAS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
+  {
+    name: "listar_produtos",
+    title: "Produtos e estoque",
+    description:
+      "Produtos comerciais (ex.: VigorMax = cápsulas adulto, MenoVita = emagrecimento) com o estoque em unidades (frascos), " +
+      "as unidades já prometidas a pedidos que ainda não saíram e o disponível (estoque − a enviar).",
+    inputSchema: {
+      type: "object",
+      properties: { pais: { type: "string", enum: PAISES_FIN } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "atualizar_estoque",
+    title: "Atualizar estoque",
+    description: "Define o estoque atual de um produto (unidades/frascos) ou soma um ajuste (ex.: chegou mercadoria = +500).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        pais: { type: "string", enum: PAISES_FIN },
+        produto: { type: "string", description: "Nome ou id do produto (veja listar_produtos)." },
+        estoque: { type: "integer", minimum: 0, description: "Novo total." },
+        ajuste: { type: "integer", description: "Soma (ou subtrai, se negativo) ao estoque atual. Use estoque OU ajuste." },
+      },
+      required: ["pais", "produto"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: "registrar_leads",
+    title: "Registrar leads do dia",
+    description:
+      "Grava quantos leads (conversas novas) um produto teve num dia. Usado na taxa de conversão do Dashboard " +
+      "(pedidos ÷ leads). Mandar de novo o mesmo dia e produto substitui o número.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        pais: { type: "string", enum: PAISES_FIN },
+        produto: { type: "string", description: "Nome ou id do produto." },
+        data: { type: "string", description: "AAAA-MM-DD. Padrão: hoje (Brasília)." },
+        leads: { type: "integer", minimum: 0 },
+      },
+      required: ["pais", "produto", "leads"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
 ];
 
 const ESCRITA = new Set([
   "criar_pedido", "atualizar_pedido", "gerar_etiqueta", "cancelar_etiqueta", "atualizar_rastreio",
-  "criar_categoria_financeira", "criar_lancamento", "atualizar_lancamento", "excluir_lancamento", "definir_taxa_recebimento",
+  "criar_categoria_financeira", "criar_lancamento", "atualizar_lancamento", "excluir_lancamento", "definir_taxa_recebimento", "atualizar_estoque", "registrar_leads",
 ]);
 
 // ---------- Execução das ferramentas ----------
@@ -580,13 +634,29 @@ function resumirLanc(l: Row, nomeCat: Map<unknown, unknown>, pedidos: Map<unknow
   return {
     id: l.id, tipo: l.tipo, data: l.data, valor: Number(l.valor), moeda: l.moeda, pais: l.pais,
     categoria: l.categoria_id ? nomeCat.get(l.categoria_id) ?? null : null, descricao: l.descricao,
-    plataforma: l.plataforma ?? null,
+    plataforma: l.plataforma ?? null, produto_id: l.produto_id ?? null,
     pedido: l.pedido_id ? { id: l.pedido_id, nome: p?.nome ?? null, valor: p ? Number(p.valor) : null } : null,
     observacoes: l.observacoes ?? null, origem: l.origem, referencia_externa: l.origem_ref ?? null,
   };
 }
 
 const vendaValida = (p: Row) => p.status_envio !== "cancelado";
+
+/** Pedidos que ainda vão sair do estoque. */
+const A_ENVIAR_FIN = ["não enviado", "a enviar", "em separação", "saldo de expedição insuficiente", "sem estoque"];
+
+/** Produto do pedido: primeiro (por prioridade) cujo trecho aparece no texto. */
+function produtoDoTexto(texto: string, prods: Row[]): Row | undefined {
+  const t = normal(texto);
+  return [...prods].filter((p) => p.ativo !== false).sort((a, b) => Number(a.prioridade) - Number(b.prioridade))
+    .find((p) => t.includes(normal(String(p.padrao))));
+}
+
+function resolverProduto(prods: Row[], valor: string): Row {
+  const p = prods.find((x) => x.id === valor || normal(String(x.nome)) === normal(valor));
+  if (p) return p;
+  throw new ErroDeParametro(`Produto "${valor}" não encontrado. Opções: ${prods.map((x) => x.nome).join(", ") || "nenhum cadastrado"}.`);
+}
 
 /** Mesmo cálculo da tela do Financeiro (src/lib/financeiro.ts → calcularResumo). */
 export function calcularResumoFin(pais: string, cats: Row[], lancs: Row[], pedidos: Row[], taxa: number, di: string, df: string): Row {
@@ -845,10 +915,15 @@ async function executar(db: Db, nome: string, args: Row): Promise<unknown> {
       }
       const plataforma = texto(args, "plataforma", false, 80) ?? null;
       if (plataforma && tipo !== "saida") throw new ErroDeParametro("plataforma é só para saídas.");
+      let produtoId: string | null = null;
+      if (args["produto"] !== undefined && args["produto"] !== "") {
+        if (tipo !== "saida") throw new ErroDeParametro("produto é só para saídas.");
+        produtoId = String(resolverProduto(await db.fin.produtos(paisL), texto(args, "produto", true, 80)!).id);
+      }
       const dados: Row = {
         tipo, descricao: texto(args, "descricao", true, 300), valor: arred(valor), pais: paisL, moeda: MOEDA_FIN[paisL],
         categoria_id: cat?.id ?? null, data: data(args, "data") ?? hojeSP(), status: "pago",
-        plataforma, pedido_id: pedidoId, observacoes: texto(args, "observacoes", false, 2000) ?? null,
+        plataforma, pedido_id: pedidoId, produto_id: produtoId, observacoes: texto(args, "observacoes", false, 2000) ?? null,
       };
       const nomeCat = new Map(cats.map((c) => [c.id, c.nome]));
       const pedidos = new Map((await db.fin.pedidos(paisL)).map((p) => [p.id, p]));
@@ -887,6 +962,11 @@ async function executar(db: Db, nome: string, args: Row): Promise<unknown> {
           add("pedido_id", pid);
         }
       }
+      if (args["produto"] !== undefined) {
+        if (atual.tipo !== "saida") throw new ErroDeParametro("produto é só para saídas.");
+        add("produto_id", args["produto"] === "" || args["produto"] === null
+          ? null : String(resolverProduto(await db.fin.produtos(String(atual.pais)), texto(args, "produto", true, 80)!).id));
+      }
       add("data", data(args, "data"));
       add("observacoes", texto(args, "observacoes", false, 2000));
       if (!Object.keys(dados).length) throw new ErroDeParametro("Nenhum campo para atualizar foi enviado.");
@@ -899,6 +979,44 @@ async function executar(db: Db, nome: string, args: Row): Promise<unknown> {
       const ok = await db.fin.excluirLancamento(id);
       if (!ok) throw new ErroDeParametro("Lançamento não encontrado.");
       return { excluido: true, id };
+    }
+    case "listar_produtos": {
+      const p = texto(args, "pais", false, 5)?.toUpperCase();
+      if (p && !PAISES_FIN.includes(p)) throw new ErroDeParametro("'pais' deve ser MX ou BR.");
+      const prods = await db.fin.produtos(p);
+      const paises = [...new Set(prods.map((x) => String(x.pais)))];
+      const pedidosPorPais = new Map(await Promise.all(paises.map(async (x) => [x, await db.fin.pedidos(x)] as const)));
+      return {
+        produtos: prods.map((pr) => {
+          const aEnviar = (pedidosPorPais.get(String(pr.pais)) ?? [])
+            .filter((pd) => A_ENVIAR_FIN.includes(String(pd.status_envio)) && produtoDoTexto(String(pd.produto ?? ""), prods.filter((x) => x.pais === pr.pais))?.id === pr.id);
+          const un = aEnviar.reduce((s, pd) => s + (Number(pd.quantidade) || 1), 0);
+          return {
+            id: pr.id, pais: pr.pais, nome: pr.nome, descricao: pr.descricao ?? null, ativo: pr.ativo,
+            reconhece_pedidos_com: pr.padrao, estoque: Number(pr.estoque), a_enviar_pedidos: aEnviar.length,
+            a_enviar_unidades: un, disponivel: Number(pr.estoque) - un,
+          };
+        }),
+      };
+    }
+    case "atualizar_estoque": {
+      const paisL = paisFin(args);
+      const pr = resolverProduto(await db.fin.produtos(paisL), texto(args, "produto", true, 80)!);
+      const total = args["estoque"] !== undefined ? inteiro(args, "estoque", 0, 0, 10_000_000) : undefined;
+      const ajuste = args["ajuste"] !== undefined ? inteiro(args, "ajuste", 0, -10_000_000, 10_000_000) : undefined;
+      if ((total === undefined) === (ajuste === undefined)) throw new ErroDeParametro("Mande 'estoque' (novo total) ou 'ajuste' (soma), um dos dois.");
+      const novo = total ?? Number(pr.estoque) + ajuste!;
+      if (novo < 0) throw new ErroDeParametro(`O estoque ficaria negativo (${novo}).`);
+      await db.fin.atualizarEstoque(String(pr.id), novo);
+      return { produto: pr.nome, estoque_anterior: Number(pr.estoque), estoque: novo };
+    }
+    case "registrar_leads": {
+      const paisL = paisFin(args);
+      const pr = resolverProduto(await db.fin.produtos(paisL), texto(args, "produto", true, 80)!);
+      const leads = inteiro(args, "leads", 0, 0, 10_000_000);
+      const d = data(args, "data") ?? hojeSP();
+      await db.fin.salvarLeads({ data: d, pais: paisL, produto_id: String(pr.id), leads });
+      return { produto: pr.nome, data: d, leads };
     }
     case "definir_taxa_recebimento": {
       const paisL = paisFin(args);
@@ -951,7 +1069,7 @@ export async function tratarMensagem(db: Db, msg: Msg): Promise<unknown | null> 
         result: {
           protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[0],
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "libertypos", title: "LibertyPOS", version: "1.5.0" },
+          serverInfo: { name: "libertypos", title: "LibertyPOS", version: "1.6.0" },
           instructions: INSTRUCOES,
         },
       };

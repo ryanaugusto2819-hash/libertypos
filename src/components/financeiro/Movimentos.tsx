@@ -13,6 +13,7 @@ import type { Periodo } from "@/components/dashboard/metrics";
 import {
   type Categoria, type Lancamento, type PedidoFin, type TipoLanc, baixarArquivo, dataBR, excluirLancamento, noPeriodo, paraCSV,
 } from "@/lib/financeiro";
+import { useProdutos } from "@/lib/produtos";
 
 export function Movimentos({ tipo, lancs, categorias, pedidos, periodo, moeda, onNovo, onEditar, onMudou }: {
   tipo: TipoLanc;
@@ -29,6 +30,8 @@ export function Movimentos({ tipo, lancs, categorias, pedidos, periodo, moeda, o
   const [cat, setCat] = useState("todas");
   const [plat, setPlat] = useState("todas");
   const [apagar, setApagar] = useState<Lancamento | null>(null);
+  const { data: produtos = [] } = useProdutos(lancs[0]?.pais ?? "MX");
+  const nomeProd = useMemo(() => new Map(produtos.map((p) => [p.id, p.nome])), [produtos]);
 
   const nomeCat = useMemo(() => new Map(categorias.map((c) => [c.id, c.nome])), [categorias]);
   const pedidoPor = useMemo(() => new Map(pedidos.map((p) => [p.id, p])), [pedidos]);
@@ -126,6 +129,7 @@ export function Movimentos({ tipo, lancs, categorias, pedidos, periodo, moeda, o
                   {entrada && <td className="py-2 pr-3 whitespace-nowrap">{ped ? ped.nome : <span className="text-muted-foreground">—</span>}</td>}
                   <td className="py-2 pr-3 min-w-[200px]">
                     {l.descricao}
+                    {l.produto_id && nomeProd.get(l.produto_id) && <span className="ml-1.5 text-[10px] rounded bg-primary/15 text-primary px-1 py-0.5">{nomeProd.get(l.produto_id)}</span>}
                     {l.origem !== "manual" && <span className="ml-1.5 text-[10px] rounded bg-muted px-1 py-0.5 text-muted-foreground">{l.origem.startsWith("mcp") ? "bot" : l.origem}</span>}
                   </td>
                   {!entrada && <td className="py-2 pr-3 whitespace-nowrap">{l.plataforma ?? <span className="text-muted-foreground">—</span>}</td>}

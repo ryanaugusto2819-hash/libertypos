@@ -132,13 +132,14 @@ export const statusEnvioConfig: Record<StatusEnvio, { label: string; className: 
   "devolvido": { label: "Devolvido", className: "status-overdue" },
   "sem estoque": { label: "Sem Estoque", className: "status-overdue" },
   "aguardando retirada": { label: "Aguardando Retirada", className: "status-pending" },
+  "problema no envio": { label: "Problema no Envio", className: "status-overdue" },
   "cancelado": { label: "Cancelado", className: "status-overdue" },
 };
 
 export const statusEnvioUY: StatusEnvio[] = ["não enviado", "enviado", "a retirar", "retirado", "devolvido", "cancelado"];
 // México: preenchidos pela sincronização da Skydropx (função skydropx-sync)
-export const statusEnvioMX: StatusEnvio[] = ["não enviado", "a enviar", "enviado", "a retirar", "entregue", "em devolução", "devolvido", "cancelado"];
-export const statusEnvioBR: StatusEnvio[] = ["a enviar", "saldo de expedição insuficiente", "em separação", "enviado", "entregue", "em devolução", "devolvido", "sem estoque", "aguardando retirada", "cancelado"];
+export const statusEnvioMX: StatusEnvio[] = ["não enviado", "a enviar", "enviado", "a retirar", "entregue", "problema no envio", "em devolução", "devolvido", "cancelado"];
+export const statusEnvioBR: StatusEnvio[] = ["a enviar", "saldo de expedição insuficiente", "em separação", "enviado", "entregue", "em devolução", "devolvido", "sem estoque", "aguardando retirada", "problema no envio", "cancelado"];
 
 export function formasPagamentoDoPais(pais: string): { value: string; label: string }[] {
   return pais === "MX"

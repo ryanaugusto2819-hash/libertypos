@@ -3,13 +3,16 @@ import { useMemo } from "react";
 import {
   Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { Wallet, CheckCircle2, Receipt, Hourglass, Percent, PackageCheck, Clock } from "lucide-react";
+import { Wallet, Receipt, Hourglass, Percent, PackageCheck, Clock, Timer, CalendarClock, CalendarCheck2 } from "lucide-react";
 import { labelStatusEnvio, statusCobrancaConfig } from "@/lib/formatters";
 import {
   FAIXAS_IDADE, type PedidoDash, type Periodo, agrupar, cancelado, dataRecebimento, dia, diasEntre, formaPagamento,
   noPeriodo, pago, periodoAnterior, serieDiaria, soma, topN, variacao,
 } from "./metrics";
 import { ChartCard, Dica, Ranking, SERIE, StatCard, Vazio, eixo, grade } from "./ui";
+import { type Produto, nomeComercial, produtoDoPedido } from "@/lib/produtos";
+import { diasTxt, estados, estoque, pctTxt, prazos, taxasRecebimento, transportadoras } from "./analise";
+import { EstoqueCards } from "./EstoqueCards";
 
 interface Props {
   todos: PedidoDash[]; // todos os pedidos do país (já com filtros de dono/produto), sem filtro de data
@@ -19,9 +22,12 @@ interface Props {
   moeda: (n: number) => string;
   moedaCurta: (n: number) => string;
   emReais?: (n: number) => string | null;
+  produtos: Produto[];
+  isAdmin: boolean;
+  onEstoqueMudou: () => void;
 }
 
-export function RecebimentosView({ todos, periodo, hoje, pais, moeda, moedaCurta, emReais }: Props) {
+export function RecebimentosView({ todos, periodo, hoje, pais, moeda, moedaCurta, emReais, produtos, isAdmin, onEstoqueMudou }: Props) {
   const r = useMemo(() => {
     const ant = periodoAnterior(periodo);
     const validos = todos.filter((p) => !cancelado(p));
@@ -35,8 +41,8 @@ export function RecebimentosView({ todos, periodo, hoje, pais, moeda, moedaCurta
     const entAnt = validos.filter((p) => noPeriodo(dia(p.data_entrada), ant));
     const pend = ent.filter((p) => !pago(p));
     const pendAnt = entAnt.filter((p) => !pago(p));
-    const taxa = ent.length ? (ent.filter(pago).length / ent.length) * 100 : 0;
-    const taxaAnt = entAnt.length ? (entAnt.filter(pago).length / entAnt.length) * 100 : 0;
+    const taxas = taxasRecebimento(ent), taxasAnt = taxasRecebimento(entAnt);
+    const doPeriodo = todos.filter((p) => noPeriodo(dia(p.data_entrada), periodo));
 
     // Entregue e ainda não pago = cobrar agora (modelo pagar depois de receber)
     const cobrar = pend.filter((p) => p.status_envio === "entregue" || p.status_envio === "retirado");
@@ -57,12 +63,12 @@ export function RecebimentosView({ todos, periodo, hoje, pais, moeda, moedaCurta
     // Recebido x a receber por produto (pedidos do período)
     const porProduto = new Map<string, { nome: string; recebido: number; aReceber: number }>();
     for (const p of ent) {
-      const k = p.produto || "Não informado";
+      const k = produtoDoPedido(p.produto, produtos)?.nome ?? (p.produto || "Não informado");
       const it = porProduto.get(k) ?? { nome: k, recebido: 0, aReceber: 0 };
       if (pago(p)) it.recebido += Number(p.valor) || 0; else it.aReceber += Number(p.valor) || 0;
       porProduto.set(k, it);
     }
-    const produtos = [...porProduto.values()].sort((a, b) => b.recebido + b.aReceber - (a.recebido + a.aReceber)).slice(0, 6)
+    const listaProdutos = [...porProduto.values()].sort((a, b) => b.recebido + b.aReceber - (a.recebido + a.aReceber)).slice(0, 6)
       .map((p) => ({ ...p, curto: p.nome.length > 22 ? p.nome.slice(0, 21) + "…" : p.nome, dicaTitulo: p.nome }));
 
     const formas = topN(agrupar(rec, (p) => formaPagamento(p.forma_pagamento)), 6);
@@ -70,17 +76,21 @@ export function RecebimentosView({ todos, periodo, hoje, pais, moeda, moedaCurta
     return {
       rec, recAnt, valorRec: soma(rec), valorRecAnt: soma(recAnt),
       pend, valorPend: soma(pend), valorPendAnt: soma(pendAnt),
-      taxa, taxaAnt, cobrar, valorCobrar: soma(cobrar), valorCobrarAnt: soma(cobrarAnt),
+      taxas, taxasAnt, cobrar,
+      prazos: prazos(doPeriodo), prazosAnt: prazos(entAnt),
+      transp: transportadoras(doPeriodo),
+      estados: estados(doPeriodo).filter((e) => e.enviados > 0),
+      estoque: estoque(todos, produtos), valorCobrar: soma(cobrar), valorCobrarAnt: soma(cobrarAnt),
       abertoTotal, valorAbertoTotal: soma(abertoTotal),
       serie: serieDiaria(rec, periodo, dataRecebimento),
-      idade, produtos, formas,
+      idade, produtos: listaProdutos, formas,
       cobranca: agrupar(pend, (p) => statusCobrancaConfig[p.status_cobranca]?.label ?? p.status_cobranca ?? "Pendente", () => 1),
       lista: [...cobrar, ...pend.filter((p) => !cobrar.includes(p))]
         .map((p) => ({ p, dias: dia(p.data_entrada) ? diasEntre(dia(p.data_entrada)!, hoje) : 0 }))
         .sort((a, b) => Number(cobrar.includes(b.p)) - Number(cobrar.includes(a.p)) || b.dias - a.dias)
         .slice(0, 10),
     };
-  }, [todos, periodo, hoje]);
+  }, [todos, periodo, hoje, produtos]);
 
   const ticket = r.rec.length ? r.valorRec / r.rec.length : 0;
   const ticketAnt = r.recAnt.length ? soma(r.recAnt) / r.recAnt.length : 0;
@@ -91,19 +101,95 @@ export function RecebimentosView({ todos, periodo, hoje, pais, moeda, moedaCurta
       {/* Indicadores */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         <StatCard destaque titulo="Recebido no período" valor={moeda(r.valorRec)} icone={Wallet} cor="152 69% 45%"
-          detalhe={emReais?.(r.valorRec) ?? undefined} delta={variacao(r.valorRec, r.valorRecAnt)}
+          detalhe={`${r.rec.length} pagamentos${emReais ? ` · ${emReais(r.valorRec)}` : ""}`} delta={variacao(r.valorRec, r.valorRecAnt)}
           dica="Pedidos pagos com data de pagamento dentro do período" />
-        <StatCard titulo="Pagamentos" valor={String(r.rec.length)} icone={CheckCircle2} cor="152 69% 45%"
-          delta={variacao(r.rec.length, r.recAnt.length)} />
         <StatCard titulo="Ticket médio recebido" valor={moeda(ticket)} icone={Receipt} cor="200 85% 55%" delta={variacao(ticket, ticketAnt)} />
         <StatCard titulo="A receber" valor={moeda(r.valorPend)} icone={Hourglass} cor="38 92% 52%"
           menorEhMelhor delta={variacao(r.valorPend, r.valorPendAnt)} detalhe={`${r.pend.length} pedidos do período`}
           dica={`Pedidos do período ainda não pagos. Em aberto no total (todas as datas): ${moeda(r.valorAbertoTotal)} em ${r.abertoTotal.length} pedidos`} />
-        <StatCard titulo="Taxa de recebimento" valor={`${r.taxa.toFixed(0)}%`} icone={Percent} cor="258 90% 66%"
-          delta={variacao(r.taxa, r.taxaAnt)} dica="Dos pedidos que entraram no período, quantos já foram pagos" />
+        <StatCard titulo="Recebimento geral" valor={pctTxt(r.taxas.geral)} icone={Percent} cor="258 90% 66%"
+          delta={r.taxas.geral !== null && r.taxasAnt.geral !== null ? variacao(r.taxas.geral, r.taxasAnt.geral) : undefined}
+          detalhe={`${r.taxas.pagos} pagos de ${r.taxas.baseGeral}`}
+          dica="Pagos ÷ (entregues + devolução + problema no envio), dos pedidos que entraram no período" />
+        <StatCard titulo="Recebimento entregues" valor={pctTxt(r.taxas.entregues)} icone={Percent} cor="200 85% 55%"
+          delta={r.taxas.entregues !== null && r.taxasAnt.entregues !== null ? variacao(r.taxas.entregues, r.taxasAnt.entregues) : undefined}
+          detalhe={`base: ${r.taxas.baseEntregues} pedidos`}
+          dica="Pagos ÷ (entregues + devolvidos), dos pedidos que entraram no período" />
         <StatCard titulo="Entregues não pagos" valor={moeda(r.valorCobrar)} icone={PackageCheck} cor="0 84% 60%"
           menorEhMelhor delta={variacao(r.valorCobrar, r.valorCobrarAnt)} detalhe={`${r.cobrar.length} para cobrar agora`}
           dica="Pedidos entregues/retirados que ainda não foram pagos" />
+      </div>
+
+      {/* Prazos */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <StatCard titulo="Prazo médio de envio" valor={diasTxt(r.prazos.envio)} icone={Timer} cor="38 92% 52%" menorEhMelhor
+          delta={r.prazos.envio !== null && r.prazosAnt.envio !== null ? variacao(r.prazos.envio, r.prazosAnt.envio) : undefined}
+          detalhe={`do pedido feito até a coleta · ${r.prazos.nEnvio} pedidos`}
+          dica="Dias entre a data do pedido e a data em que ele foi coletado/enviado" />
+        <StatCard titulo="Prazo de entrega estimado" valor={diasTxt(r.prazos.estimado)} icone={CalendarClock} cor="200 85% 55%"
+          detalhe={`o que a transportadora prometeu · ${r.prazos.nEstimado} guias`}
+          dica="Prazo do serviço escolhido na Skydropx ao gerar a guia (da coleta até a previsão de entrega)" />
+        <StatCard titulo="Prazo de entrega real" valor={diasTxt(r.prazos.real)} icone={CalendarCheck2} cor="152 69% 45%" menorEhMelhor
+          delta={r.prazos.real !== null && r.prazosAnt.real !== null ? variacao(r.prazos.real, r.prazosAnt.real) : undefined}
+          detalhe={r.prazos.real !== null && r.prazos.estimado !== null
+            ? `${r.prazos.real <= r.prazos.estimado ? "dentro" : "acima"} do estimado · ${r.prazos.nReal} entregues`
+            : `${r.prazos.nReal} entregues`}
+          dica="Dias entre a coleta e a entrega mostrada no rastreio" />
+      </div>
+
+      {r.estoque.length > 0 && <EstoqueCards linhas={r.estoque} isAdmin={isAdmin} onMudou={onEstoqueMudou} />}
+
+      {/* Transportadoras */}
+      <div className="grid grid-cols-1 xl:grid-cols-5 gap-3">
+        <ChartCard className="xl:col-span-2" titulo="Pedidos enviados por transportadora" subtitulo="Pedidos do período que já saíram">
+          <Ranking itens={r.transp.map((t) => ({ nome: t.nome, valor: t.enviados, qtd: t.enviados }))} semQtd cor="var(--chart-1)"
+            formatar={(n) => `${n} pedido${n === 1 ? "" : "s"}`} vazio="Nenhum pedido enviado no período." />
+        </ChartCard>
+        <ChartCard className="xl:col-span-3" titulo="Eficiência de entrega por transportadora"
+          subtitulo="Eficiência = entregues ÷ (entregues + devolução + problema no envio)">
+          {r.transp.length ? (
+            <div className="overflow-x-auto -mx-1">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="text-muted-foreground text-left">
+                    <th className="font-semibold px-1 pb-2">Transportadora</th>
+                    <th className="font-semibold px-1 pb-2 text-right">Enviados</th>
+                    <th className="font-semibold px-1 pb-2 text-right">Entregues</th>
+                    <th className="font-semibold px-1 pb-2 text-right">Em trânsito</th>
+                    <th className="font-semibold px-1 pb-2 text-right">Devolução</th>
+                    <th className="font-semibold px-1 pb-2 text-right">Problema</th>
+                    <th className="font-semibold px-1 pb-2 text-right">Eficiência</th>
+                    <th className="font-semibold px-1 pb-2 text-right">Prazo real</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.transp.map((t) => (
+                    <tr key={t.nome} className="border-t border-border/60">
+                      <td className="px-1 py-1.5 font-medium text-card-foreground">{t.nome}</td>
+                      <td className="px-1 py-1.5 text-right tabular-nums">{t.enviados}</td>
+                      <td className="px-1 py-1.5 text-right tabular-nums">{t.entregues}</td>
+                      <td className="px-1 py-1.5 text-right tabular-nums text-muted-foreground">{t.emTransito}</td>
+                      <td className="px-1 py-1.5 text-right tabular-nums">{t.devolucao}</td>
+                      <td className="px-1 py-1.5 text-right tabular-nums">{t.problema}</td>
+                      <td className={`px-1 py-1.5 text-right tabular-nums font-semibold ${t.eficiencia === null ? "text-muted-foreground" : t.eficiencia >= 90 ? "text-success" : t.eficiencia >= 75 ? "text-warning" : "text-destructive"}`}>
+                        {pctTxt(t.eficiencia)}
+                      </td>
+                      <td className="px-1 py-1.5 text-right tabular-nums text-muted-foreground">{diasTxt(t.prazoReal)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <Vazio texto="Nenhum pedido enviado no período." />}
+        </ChartCard>
+      </div>
+
+      {/* Por região */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+        <TabelaRegiao titulo="Inadimplência por região" subtitulo="Pedidos inadimplentes ÷ pedidos enviados para o estado"
+          linhas={r.estados.map((e) => ({ nome: e.nome, enviados: e.enviados, qtd: e.inadimplentes, taxa: e.taxaInad }))} rotulo="Inadimplentes" />
+        <TabelaRegiao titulo="Problema na entrega por região" subtitulo="Pedidos com problema no envio ÷ pedidos enviados para o estado"
+          linhas={r.estados.map((e) => ({ nome: e.nome, enviados: e.enviados, qtd: e.problema, taxa: e.taxaProblema }))} rotulo="Com problema" />
       </div>
 
       {/* Recebimentos por dia + formas */}
@@ -221,7 +307,7 @@ export function RecebimentosView({ todos, periodo, hoje, pais, moeda, moedaCurta
                     return (
                       <tr key={p.id} className="border-t border-border/60">
                         <td className="px-1 py-1.5 font-medium text-card-foreground truncate max-w-[160px]">{p.nome}</td>
-                        <td className="px-1 py-1.5 text-muted-foreground truncate max-w-[150px]">{p.produto}</td>
+                        <td className="px-1 py-1.5 text-muted-foreground truncate max-w-[150px]" title={p.produto}>{nomeComercial(p.produto, produtos)}</td>
                         <td className="px-1 py-1.5">
                           <span className={entregue ? "font-semibold text-destructive" : "text-muted-foreground"}>
                             {labelStatusEnvio(p.status_envio, pais)}
@@ -247,5 +333,49 @@ export function RecebimentosView({ todos, periodo, hoje, pais, moeda, moedaCurta
         </ChartCard>
       </div>
     </div>
+  );
+}
+
+function TabelaRegiao({ titulo, subtitulo, linhas, rotulo }: {
+  titulo: string; subtitulo: string; rotulo: string;
+  linhas: { nome: string; enviados: number; qtd: number; taxa: number | null }[];
+}) {
+  const ordenadas = [...linhas].sort((a, b) => (b.taxa ?? 0) - (a.taxa ?? 0) || b.enviados - a.enviados);
+  const total = linhas.reduce((s, l) => s + l.qtd, 0), env = linhas.reduce((s, l) => s + l.enviados, 0);
+  return (
+    <ChartCard titulo={titulo} subtitulo={subtitulo}
+      acoes={<span className="text-[11px] text-muted-foreground shrink-0">Geral: <strong className="text-card-foreground">{pctTxt(env ? (total / env) * 100 : null, 1)}</strong></span>}>
+      {ordenadas.length ? (
+        <div className="overflow-auto max-h-[320px] -mx-1">
+          <table className="w-full text-xs">
+            <thead className="sticky top-0 bg-card">
+              <tr className="text-muted-foreground text-left">
+                <th className="font-semibold px-1 pb-2">Estado</th>
+                <th className="font-semibold px-1 pb-2 text-right">Enviados</th>
+                <th className="font-semibold px-1 pb-2 text-right">{rotulo}</th>
+                <th className="font-semibold px-1 pb-2 w-[40%]">Taxa</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ordenadas.map((l) => (
+                <tr key={l.nome} className="border-t border-border/60">
+                  <td className="px-1 py-1.5 font-medium text-card-foreground truncate max-w-[140px]">{l.nome}</td>
+                  <td className="px-1 py-1.5 text-right tabular-nums">{l.enviados}</td>
+                  <td className="px-1 py-1.5 text-right tabular-nums">{l.qtd}</td>
+                  <td className="px-1 py-1.5">
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
+                        <div className="h-full rounded-full bg-destructive" style={{ width: `${Math.min(100, l.taxa ?? 0)}%` }} />
+                      </div>
+                      <span className="w-11 text-right tabular-nums font-semibold text-card-foreground">{pctTxt(l.taxa)}</span>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <Vazio texto="Nenhum pedido enviado no período." />}
+    </ChartCard>
   );
 }

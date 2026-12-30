@@ -18,6 +18,11 @@ function bancoFalso() {
   ];
   const lancs: Row[] = [];
   const taxas: Record<string, number> = { MX: 50, BR: 50 };
+  const prods: Row[] = [
+    { id: "p1", pais: "MX", nome: "MenoVita", descricao: "Emagrecimento", padrao: "emagrecimento", prioridade: 1, estoque: 100, ativo: true },
+    { id: "p2", pais: "MX", nome: "VigorMax", descricao: "Caps Adulto", padrao: "capsulas", prioridade: 2, estoque: 50, ativo: true },
+  ];
+  const leadsDia: Row[] = [];
   let n = 0;
   const db: Db = {
     async listarPedidos(f) {
@@ -65,6 +70,12 @@ function bancoFalso() {
       async pedidos(pais) { return pedidos.filter((p) => p.pais === pais); },
       async taxa(pais) { return taxas[pais]; },
       async salvarTaxa(pais, t) { taxas[pais] = t; },
+      async produtos(pais) { return prods.filter((x) => !pais || x.pais === pais); },
+      async atualizarEstoque(id, n) { const x = prods.find((y) => y.id === id); if (!x) return null; x.estoque = n; return x; },
+      async salvarLeads(l) {
+        const i = leadsDia.findIndex((x) => x.data === l.data && x.produto_id === l.produto_id);
+        if (i >= 0) leadsDia[i] = l; else leadsDia.push(l);
+      },
     },
     frete: {
       async saldo() { return { saldo: 50, origem: { postal_code: "32400970" } }; },
@@ -83,7 +94,7 @@ function bancoFalso() {
       async atualizar() { return { superfrete_status: "posted", codigo_rastreamento: "AA123BR" }; },
     },
   };
-  return { db, pedidos, logs, geradas, canceladas, lancs, taxas };
+  return { db, pedidos, logs, geradas, canceladas, lancs, taxas, prods, leadsDia };
 }
 
 async function chamar(db: Db, corpo: unknown, chave = CHAVE) {
@@ -115,7 +126,7 @@ Deno.test("initialize, notificação e tools/list", async () => {
   igual(ini.corpo.result.serverInfo.name, "libertypos", "nome");
   igual((await chamar(db, { jsonrpc: "2.0", method: "notifications/initialized" })).status, 202, "notificação");
   const lista = await chamar(db, { jsonrpc: "2.0", id: 2, method: "tools/list" });
-  igual(lista.corpo.result.tools.length, 20, "quantidade de ferramentas");
+  igual(lista.corpo.result.tools.length, 23, "quantidade de ferramentas");
   igual((await chamar(db, { jsonrpc: "2.0", id: 3, method: "foo" })).corpo.error.code, -32601, "método desconhecido");
 });
 
@@ -229,4 +240,35 @@ Deno.test("financeiro: lançar, não duplicar, resumo com lucro estimado e real,
   igual((await call("excluir_lancamento", { id: fid })).structuredContent.excluido, true, "excluiu");
   igual((await call("excluir_lancamento", { id: fid })).isError, true, "excluir de novo dá erro");
   igual((await call("criar_categoria_financeira", { nome: "recebimento de pedidos", tipo: "entrada" })).structuredContent.criada, false, "não duplica categoria");
+});
+
+Deno.test("produtos: estoque com a enviar, ajuste, leads e produto no gasto", async () => {
+  const { db, pedidos, prods, leadsDia, lancs } = bancoFalso();
+  const call = async (name: string, args: Row) =>
+    (await chamar(db, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })).corpo.result;
+  pedidos.push(
+    { id: "a1", nome: "A", valor: 1500, pais: "MX", produto: "Cápsulas - 3 frascos de 60 cápsulas", quantidade: 3, status_envio: "a enviar", status_pagamento: "pendente", data_entrada: "2026-12-29" },
+    { id: "a2", nome: "B", valor: 1000, pais: "MX", produto: "Cápsulas de emagrecimento - 1 frasco", quantidade: 1, status_envio: "não enviado", status_pagamento: "pendente", data_entrada: "2026-12-29" },
+    { id: "a3", nome: "C", valor: 1500, pais: "MX", produto: "Cápsulas - 1 frasco de 60 cápsulas", quantidade: 1, status_envio: "enviado", status_pagamento: "pendente", data_entrada: "2026-12-28" },
+  );
+  const lista = (await call("listar_produtos", { pais: "MX" })).structuredContent.produtos;
+  const vigor = lista.find((x: Row) => x.nome === "VigorMax"), meno = lista.find((x: Row) => x.nome === "MenoVita");
+  igual([vigor.a_enviar_unidades, vigor.disponivel, meno.a_enviar_unidades, meno.disponivel], [3, 47, 1, 99], "emagrecimento não conta como VigorMax");
+
+  igual((await call("atualizar_estoque", { pais: "MX", produto: "vigormax", ajuste: 500 })).structuredContent.estoque, 550, "ajuste soma");
+  igual((await call("atualizar_estoque", { pais: "MX", produto: "VigorMax", estoque: 10 })).structuredContent.estoque, 10, "novo total");
+  igual((await call("atualizar_estoque", { pais: "MX", produto: "VigorMax", ajuste: -50 })).isError, true, "não fica negativo");
+  igual((await call("atualizar_estoque", { pais: "MX", produto: "VigorMax" })).isError, true, "precisa de estoque ou ajuste");
+  igual(prods[1].estoque, 10, "gravou");
+
+  await call("registrar_leads", { pais: "MX", produto: "MenoVita", data: "2026-12-29", leads: 40 });
+  await call("registrar_leads", { pais: "MX", produto: "MenoVita", data: "2026-12-29", leads: 45 });
+  igual([leadsDia.length, leadsDia[0].leads], [1, 45], "mesmo dia substitui");
+  igual((await call("registrar_leads", { pais: "MX", produto: "Nada", leads: 1 })).isError, true, "produto inexistente");
+
+  const g = await call("criar_lancamento", { tipo: "saida", pais: "MX", descricao: "Meta MenoVita", valor: 800, categoria: "trafego", plataforma: "Meta Ads", produto: "MenoVita" });
+  igual([g.structuredContent.lancamento.produto_id, lancs[0].produto_id], ["p1", "p1"], "gasto ligado ao produto");
+  igual((await call("criar_lancamento", { tipo: "entrada", pais: "MX", descricao: "x", valor: 1, produto: "MenoVita" })).isError, true, "produto só em saída");
+  const at = await call("atualizar_lancamento", { id: lancs[0].id, produto: "" });
+  igual(at.structuredContent.lancamento.produto_id, null, "tira o produto");
 });

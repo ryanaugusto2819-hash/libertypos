@@ -164,7 +164,7 @@ const db: Db = {
       const todos: Row[] = [];
       for (let de = 0; de < 100_000; de += 1000) {
         const { data, error } = await supabase.from("pedidos")
-          .select("id, nome, valor, pais, data_entrada, data_pagamento, status_pagamento, status_envio")
+          .select("id, nome, valor, pais, produto, quantidade, data_entrada, data_pagamento, status_pagamento, status_envio")
           .eq("pais", pais).order("created_at", { ascending: false }).range(de, de + 999);
         falhou(error);
         todos.push(...((data ?? []) as Row[]));
@@ -176,6 +176,22 @@ const db: Db = {
       const { data, error } = await supabase.from("fin_config").select("taxa_recebimento").eq("pais", pais).maybeSingle();
       falhou(error);
       return data ? Number(data.taxa_recebimento) : 50;
+    },
+    async produtos(pais) {
+      let q = supabase.from("produtos").select("*");
+      if (pais) q = q.eq("pais", pais);
+      const { data, error } = await q.order("prioridade").order("nome");
+      falhou(error);
+      return (data ?? []) as Row[];
+    },
+    async atualizarEstoque(id, estoque) {
+      const { data, error } = await supabase.from("produtos").update({ estoque, updated_at: new Date().toISOString() }).eq("id", id).select("*").maybeSingle();
+      falhou(error);
+      return data as Row | null;
+    },
+    async salvarLeads(l) {
+      const { error } = await supabase.from("leads_diarios").upsert({ ...l, updated_at: new Date().toISOString() });
+      falhou(error);
     },
     async salvarTaxa(pais, taxa) {
       const { error } = await supabase.from("fin_config").upsert({ pais, taxa_recebimento: taxa, updated_at: new Date().toISOString() });

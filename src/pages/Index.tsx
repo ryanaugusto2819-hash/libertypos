@@ -15,6 +15,8 @@ import { toast } from "sonner";
 import { VendasView } from "@/components/dashboard/VendasView";
 import { RecebimentosView } from "@/components/dashboard/RecebimentosView";
 import { type PedidoDash, type Periodo, dia, noPeriodo, periodoAnterior, somaDias } from "@/components/dashboard/metrics";
+import type { GastoAds, LeadDia } from "@/components/dashboard/analise";
+import { produtoDoPedido, useProdutos } from "@/lib/produtos";
 
 type Visao = "vendas" | "recebimentos";
 type FiltroPeriodo = "hoje" | "ontem" | "7" | "15" | "30" | "mes" | "mes_passado" | "90" | "tudo" | "custom";
@@ -45,6 +47,28 @@ const Dashboard = () => {
   const [customEnd, setCustomEnd] = useState<Date | undefined>();
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilterValue>("todos");
   const [produtoFilter, setProdutoFilter] = useState<string>("todos");
+  const [gastos, setGastos] = useState<GastoAds[]>([]);
+  const [leads, setLeads] = useState<LeadDia[]>([]);
+  const { data: produtos = [], refetch: recarregarProdutos } = useProdutos(country);
+
+  // Gasto de tráfego (Financeiro) e leads por produto — só administradores enxergam
+  useEffect(() => {
+    if (!isAdmin) { setGastos([]); setLeads([]); return; }
+    let vivo = true;
+    (async () => {
+      const db = supabase as any;
+      const [g, l] = await Promise.all([
+        db.from("fin_lancamentos").select("data,valor,produto_id,fin_categorias(nome)").eq("pais", country).eq("tipo", "saida").limit(20000),
+        db.from("leads_diarios").select("data,produto_id,leads").eq("pais", country).limit(20000),
+      ]);
+      if (!vivo) return;
+      setGastos(((g.data ?? []) as any[])
+        .filter((x) => /tr[aá]fego|an[uú]ncio/i.test(x.fin_categorias?.nome ?? ""))
+        .map((x) => ({ data: x.data, valor: Number(x.valor) || 0, produto_id: x.produto_id })));
+      setLeads(((l.data ?? []) as any[]).map((x) => ({ data: x.data, produto_id: x.produto_id, leads: Number(x.leads) || 0 })));
+    })();
+    return () => { vivo = false; };
+  }, [country, isAdmin]);
 
   useEffect(() => { setActivePais(country); }, [country]);
   useEffect(() => { localStorage.setItem("dash-visao", visao); }, [visao]);
@@ -83,9 +107,11 @@ const Dashboard = () => {
 
   const hoje = todayInSaoPaulo();
 
+  const nomeProduto = (texto: string) => produtoDoPedido(texto, produtos)?.nome ?? (texto || "Não informado");
   const produtosUnicos = useMemo(
-    () => [...new Set(pedidos.map((p) => p.produto).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-    [pedidos],
+    () => [...new Set(pedidos.map((p) => nomeProduto(p.produto)))].sort((a, b) => a.localeCompare(b)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pedidos, produtos],
   );
 
   // Dono e produto (vale para as duas visões)
@@ -94,9 +120,10 @@ const Dashboard = () => {
     if (!isAdmin) list = list.filter((p) => p.afiliado_id === user?.id);
     else if (ownerFilter === "meus") list = list.filter((p) => !p.afiliado_id || p.afiliado_id === user?.id);
     else if (ownerFilter === "afiliados") list = list.filter((p) => !!p.afiliado_id && p.afiliado_id !== user?.id);
-    if (produtoFilter !== "todos") list = list.filter((p) => (p.produto || "") === produtoFilter);
+    if (produtoFilter !== "todos") list = list.filter((p) => nomeProduto(p.produto) === produtoFilter);
     return list;
-  }, [pedidos, country, isAdmin, ownerFilter, produtoFilter, user]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pedidos, country, isAdmin, ownerFilter, produtoFilter, user, produtos]);
 
   const periodo: Periodo = useMemo(() => {
     const mes = hoje.slice(0, 7);
@@ -222,10 +249,11 @@ const Dashboard = () => {
 
       {visao === "vendas" ? (
         <VendasView atual={atual} anterior={atualAnt} periodo={periodo} pais={country}
-          moeda={moeda} moedaCurta={moedaCurta} emReais={emReais} />
+          moeda={moeda} moedaCurta={moedaCurta} emReais={emReais} produtos={produtos} gastos={gastos} leads={leads} isAdmin={isAdmin} />
       ) : (
         <RecebimentosView todos={base} periodo={periodo} hoje={hoje} pais={country}
-          moeda={moeda} moedaCurta={moedaCurta} emReais={emReais} />
+          moeda={moeda} moedaCurta={moedaCurta} emReais={emReais} produtos={produtos} isAdmin={isAdmin}
+          onEstoqueMudou={() => recarregarProdutos()} />
       )}
     </div>
   );

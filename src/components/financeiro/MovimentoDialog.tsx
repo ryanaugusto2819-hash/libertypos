@@ -12,6 +12,7 @@ import {
   type Categoria, type Lancamento, type Pais, type PedidoFin, type TipoLanc, MOEDA, PLATAFORMAS, dataBR, formatarMoeda,
   hojeSP, salvarLancamento,
 } from "@/lib/financeiro";
+import { useProdutos } from "@/lib/produtos";
 
 export function MovimentoDialog({ aberto, tipo, inicial, pais, categorias, pedidos, onFechar, onSalvo }: {
   aberto: boolean;
@@ -32,6 +33,8 @@ export function MovimentoDialog({ aberto, tipo, inicial, pais, categorias, pedid
   const [pedidoId, setPedidoId] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
   const [obs, setObs] = useState("");
+  const [produtoId, setProdutoId] = useState<string>("nenhum");
+  const { data: produtos = [] } = useProdutos(pais);
   const [salvando, setSalvando] = useState(false);
 
   useEffect(() => {
@@ -43,6 +46,7 @@ export function MovimentoDialog({ aberto, tipo, inicial, pais, categorias, pedid
     setPlataforma(inicial?.plataforma ?? "");
     setPedidoId(inicial?.pedido_id ?? null);
     setObs(inicial?.observacoes ?? "");
+    setProdutoId(inicial?.produto_id ?? "nenhum");
     setBusca("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aberto, inicial]);
@@ -73,6 +77,7 @@ export function MovimentoDialog({ aberto, tipo, inicial, pais, categorias, pedid
         categoria_id: categoria || null,
         plataforma: tipo === "saida" ? plataforma.trim() || null : null,
         pedido_id: tipo === "entrada" ? pedidoId : null,
+        produto_id: tipo === "saida" && produtoId !== "nenhum" ? produtoId : null,
         observacoes: obs.trim() || null,
       });
       toast.success(inicial ? "Lançamento atualizado" : tipo === "entrada" ? "Entrada lançada" : "Saída lançada");
@@ -146,6 +151,20 @@ export function MovimentoDialog({ aberto, tipo, inicial, pais, categorias, pedid
               <Label className="text-xs">Plataforma</Label>
               <Input list="fin-plataformas" placeholder="Meta Ads, XPag, Skydropx..." value={plataforma} onChange={(e) => setPlataforma(e.target.value)} />
               <datalist id="fin-plataformas">{PLATAFORMAS.map((p) => <option key={p} value={p} />)}</datalist>
+            </div>
+          )}
+
+          {tipo === "saida" && produtos.length > 0 && (
+            <div className="space-y-1.5 col-span-2">
+              <Label className="text-xs">Produto (opcional)</Label>
+              <Select value={produtoId} onValueChange={setProdutoId}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="nenhum">Nenhum / geral</SelectItem>
+                  {produtos.filter((p) => p.ativo).map((p) => <SelectItem key={p.id} value={p.id}>{p.nome}{p.descricao ? ` (${p.descricao})` : ""}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <p className="text-[10px] text-muted-foreground">No tráfego, ligar ao produto mostra o CPA e o gasto em ads de cada produto no Dashboard.</p>
             </div>
           )}
 

@@ -26,6 +26,7 @@ export interface Lancamento {
   data: string;
   plataforma: string | null;
   pedido_id: string | null;
+  produto_id: string | null;
   observacoes: string | null;
   origem: string;
   created_at: string;
@@ -64,7 +65,7 @@ export async function carregarLancamentos(pais: Pais): Promise<Lancamento[]> {
   const todos: Lancamento[] = [];
   for (let de = 0; de < 50_000; de += 1000) {
     const { data, error } = await db.from("fin_lancamentos")
-      .select("id,tipo,descricao,valor,moeda,pais,categoria_id,data,plataforma,pedido_id,observacoes,origem,created_at")
+      .select("id,tipo,descricao,valor,moeda,pais,categoria_id,data,plataforma,pedido_id,produto_id,observacoes,origem,created_at")
       .eq("pais", pais).order("data", { ascending: false }).order("created_at", { ascending: false }).range(de, de + 999);
     if (error) throw error;
     todos.push(...(data ?? []).map((l: any) => ({ ...l, valor: Number(l.valor) || 0 })));

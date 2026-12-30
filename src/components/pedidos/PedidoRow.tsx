@@ -1,6 +1,7 @@
 import React from "react";
 import { ChevronDown, ChevronRight, Trash2, Truck, FileDown } from "lucide-react";
 import { SUPERFRETE_STATUS } from "@/lib/superfrete";
+import { nomeComercial, useProdutos } from "@/lib/produtos";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { TableCell, TableRow } from "@/components/ui/table";
@@ -67,6 +68,8 @@ function PedidoRowBase({
   onDelete,
   onFrete,
 }: PedidoRowProps) {
+  const { data: produtos = [] } = useProdutos(p.pais);
+  const nomeProduto = nomeComercial(p.produto, produtos);
   return (
     <React.Fragment>
       <TableRow
@@ -91,7 +94,7 @@ function PedidoRowBase({
         <TableCell className="text-sm font-medium font-mono">{p.cedula}</TableCell>
         <TableCell className="text-sm font-medium">{p.telefone}</TableCell>
         <TableCell className="text-sm font-medium">
-          <div>{p.produto}</div>
+          <div title={p.produto}>{nomeProduto}</div>
           <div className="text-xs text-muted-foreground">Qtd: {p.quantidade}</div>
         </TableCell>
         <TableCell className="text-sm font-medium text-right">{formatValorPedido(p.valor, p.pais)}</TableCell>
@@ -326,7 +329,7 @@ function PedidoRowBase({
               <div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Telefone</p><p className="font-medium">{p.telefone}</p></div>
               <div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Cédula</p><p className="font-medium font-mono">{p.cedula}</p></div>
               <div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Email</p><p className="font-medium">{p.email || "—"}</p></div>
-              <div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Produto</p><p className="font-medium">{p.produto} (Qtd: {p.quantidade})</p></div>
+              <div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Produto</p><p className="font-medium">{nomeProduto} (Qtd: {p.quantidade})</p><p className="text-[11px] text-muted-foreground">{p.produto}</p></div>
               <div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Valor</p><p className="font-medium">{formatValorPedido(p.valor, p.pais)}</p></div>
               {p.valor_frete > 0 && (<div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Frete</p><p className="font-medium">{formatValorPedido(p.valor_frete, p.pais)}</p></div>)}
               <div><p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Cidade / Departamento</p><p className="font-medium">{p.cidade} — {p.departamento}</p></div>
