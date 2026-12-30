@@ -43,6 +43,9 @@ function normalizeDoc(val: string): string {
 }
 
 // Convert "DD/MM/YYYY" or "DD/MM/YYYY HH:MM:SS" to "YYYY-MM-DD"
+/** Data de hoje no horário de Brasília (o servidor roda em UTC). */
+const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+
 function parseDate(raw: string | null): string | null {
   if (!raw) return null;
   const datePart = raw.split(" ")[0];
@@ -159,7 +162,7 @@ Deno.serve(async (req) => {
         departamento: pedidoData.departamento || "",
         codigo_rastreamento: overrides.codigo_rastreamento ?? pedidoData.codigo_rastreamento ?? "",
         status_pagamento: pedidoData.status_pagamento || "pendente",
-        data_criacao: pedidoData.data_entrada || new Date().toISOString().split("T")[0],
+        data_criacao: pedidoData.data_entrada || hojeSP(),
         data_envio: overrides.data_envio ?? pedidoData.data_envio ?? "",
         data_pagamento: pedidoData.data_pagamento || null,
         hora_pagamento: pedidoData.hora_pagamento || null,
@@ -276,7 +279,7 @@ Deno.serve(async (req) => {
         const parsed = parseDate(shippingDate);
         if (parsed) updateData.data_envio = parsed;
       } else if (mappedStatus === "enviado") {
-        updateData.data_envio = new Date().toISOString().split("T")[0];
+        updateData.data_envio = hojeSP();
       }
 
       if (body.files?.label?.a4) {
@@ -353,7 +356,7 @@ Deno.serve(async (req) => {
       codigo_rastreamento: trackingCode || "",
       status_pagamento: "pendente",
       status_envio: mappedStatus || "a enviar",
-      data_entrada: parseDate(body.creation_date) || new Date().toISOString().split("T")[0],
+      data_entrada: parseDate(body.creation_date) || hojeSP(),
       data_envio: parseDate(shippingDate) || null,
       pais: "BR",
       observacoes: `LogZZ: ${body.code || ""} | ${body.carrier || ""} | ${body.freight_modality || ""}`,
