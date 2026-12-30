@@ -50,7 +50,7 @@ export function Resumo({ r, lancs, categorias, periodo, moeda, codigoMoeda, taxa
   return (
     <div className="space-y-3">
       {/* Resultado do caixa */}
-      <div className="panel p-5 grid gap-5 lg:grid-cols-[1.1fr_1.4fr_1fr] items-center">
+      <div className="panel p-5 grid gap-5 md:grid-cols-2 2xl:grid-cols-[1.1fr_1.4fr_1fr] items-center">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Saldo do caixa no período</p>
           <p className={cn("text-3xl font-bold tracking-tight tabular-nums mt-1", positivo ? "text-success" : "text-destructive")}>{moeda(r.saldo)}</p>
@@ -60,16 +60,16 @@ export function Resumo({ r, lancs, categorias, periodo, moeda, codigoMoeda, taxa
           </p>
         </div>
 
-        <div className="space-y-3 lg:border-l lg:border-border lg:pl-5">
+        <div className="space-y-3 md:border-l md:border-border md:pl-5">
           <BarraCaixa rotulo="Entrou" valor={moeda(r.entradas)} pct={(r.entradas / maxCaixa) * 100} cor={VERDE} icone={ArrowUpRight} />
           <BarraCaixa rotulo="Saiu" valor={moeda(r.saidas)} pct={(r.saidas / maxCaixa) * 100} cor={VERMELHO} icone={ArrowDownRight}
             nota={r.retiradas ? `inclui ${moeda(r.retiradas)} de retiradas` : undefined} />
         </div>
 
-        <div className="grid grid-cols-2 gap-2 lg:border-l lg:border-border lg:pl-5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 2xl:grid-cols-2 gap-2 md:col-span-2 2xl:col-span-1 2xl:border-l 2xl:border-border 2xl:pl-5">
           <MiniInfo rotulo="Tráfego" valor={moeda(r.trafego)} />
           <MiniInfo rotulo="ROAS" valor={r.roas ? `${r.roas.toFixed(2).replace(".", ",")}x` : "—"} dica="Faturamento ÷ tráfego" />
-          <MiniInfo rotulo="Custo de tráfego por pedido" valor={r.custoTrafegoPorPedido ? moeda(r.custoTrafegoPorPedido) : "—"} />
+          <MiniInfo rotulo="Tráfego por pedido" valor={r.custoTrafegoPorPedido ? moeda(r.custoTrafegoPorPedido) : "—"} />
           <MiniInfo rotulo="Já recebido" valor={r.faturamento ? pct((r.entradas / r.faturamento) * 100) : "—"} dica="Entradas ÷ faturamento do período" />
         </div>
       </div>
