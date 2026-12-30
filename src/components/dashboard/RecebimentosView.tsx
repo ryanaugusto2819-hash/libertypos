@@ -10,7 +10,7 @@ import {
   noPeriodo, pago, periodoAnterior, serieDiaria, soma, topN, variacao,
 } from "./metrics";
 import { ChartCard, Dica, Ranking, SERIE, StatCard, Vazio, eixo, grade } from "./ui";
-import { type Produto, nomeComercial, produtoDoPedido } from "@/lib/produtos";
+import { type Produto, nomeBase, nomeComercial } from "@/lib/produtos";
 import { diasTxt, estados, estoque, pctTxt, prazos, taxasRecebimento, transportadoras } from "./analise";
 import { EstoqueCards } from "./EstoqueCards";
 
@@ -63,7 +63,7 @@ export function RecebimentosView({ todos, periodo, hoje, pais, moeda, moedaCurta
     // Recebido x a receber por produto (pedidos do período)
     const porProduto = new Map<string, { nome: string; recebido: number; aReceber: number }>();
     for (const p of ent) {
-      const k = produtoDoPedido(p.produto, produtos)?.nome ?? (p.produto || "Não informado");
+      const k = nomeBase(p.produto, produtos);
       const it = porProduto.get(k) ?? { nome: k, recebido: 0, aReceber: 0 };
       if (pago(p)) it.recebido += Number(p.valor) || 0; else it.aReceber += Number(p.valor) || 0;
       porProduto.set(k, it);

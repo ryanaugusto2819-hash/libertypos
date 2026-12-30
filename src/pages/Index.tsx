@@ -16,7 +16,7 @@ import { VendasView } from "@/components/dashboard/VendasView";
 import { RecebimentosView } from "@/components/dashboard/RecebimentosView";
 import { type PedidoDash, type Periodo, dia, noPeriodo, periodoAnterior, somaDias } from "@/components/dashboard/metrics";
 import type { GastoAds, LeadDia } from "@/components/dashboard/analise";
-import { produtoDoPedido, useProdutos } from "@/lib/produtos";
+import { nomeBase, useProdutos } from "@/lib/produtos";
 
 type Visao = "vendas" | "recebimentos";
 type FiltroPeriodo = "hoje" | "ontem" | "7" | "15" | "30" | "mes" | "mes_passado" | "90" | "tudo" | "custom";
@@ -107,7 +107,7 @@ const Dashboard = () => {
 
   const hoje = todayInSaoPaulo();
 
-  const nomeProduto = (texto: string) => produtoDoPedido(texto, produtos)?.nome ?? (texto || "Não informado");
+  const nomeProduto = (texto: string) => nomeBase(texto, produtos);
   const produtosUnicos = useMemo(
     () => [...new Set(pedidos.map((p) => nomeProduto(p.produto)))].sort((a, b) => a.localeCompare(b)),
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,5 +1,5 @@
 // Métricas por produto, taxas de recebimento, prazos, estoque, transportadoras e estados.
-import { type Produto, produtoDoPedido, unidadesDoPedido } from "@/lib/produtos";
+import { type Produto, nomeBase, produtoDoPedido, unidadesDoPedido } from "@/lib/produtos";
 import { type PedidoDash, type Periodo, cancelado, diasEntre, dia, noPeriodo, pago } from "./metrics";
 
 export const ENTREGUE = ["entregue", "retirado"];
@@ -87,11 +87,11 @@ export function porProduto(
   const listaPorProduto = new Map<string, PedidoDash[]>();
   for (const p of periodoLista) {
     const pr = produtoDoPedido(p.produto, produtos);
-    const id = pr?.id ?? `txt:${p.produto || "Não informado"}`;
+    const id = pr?.id ?? `txt:${nomeBase(p.produto, produtos)}`;
     if (!listaPorProduto.has(id)) listaPorProduto.set(id, []);
     listaPorProduto.get(id)!.push(p);
     if (cancelado(p)) continue;
-    const it = item(id, pr?.nome ?? (p.produto || "Não informado"), pr?.descricao ?? null);
+    const it = item(id, nomeBase(p.produto, produtos), pr?.descricao ?? null);
     const v = Number(p.valor) || 0;
     it.faturamento += v;
     it.pedidos += 1;

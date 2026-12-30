@@ -40,6 +40,13 @@ export function produtoDoPedido(textoProduto: string | null | undefined, produto
   return produtos.find((p) => p.ativo && t.includes(normal(p.padrao))) ?? null;
 }
 
+/** Nome do produto sem a variação: o comercial, se cadastrado; senão o texto antes de " - " ("Gel - 3 frascos" → "Gel"). */
+export function nomeBase(texto: string | null | undefined, produtos: Produto[]): string {
+  const p = produtoDoPedido(texto, produtos);
+  if (p) return p.nome;
+  return (texto ?? "").split(" - ")[0].trim() || "Não informado";
+}
+
 /** Quantidade de frascos/unidades do pedido. */
 export function unidadesDoPedido(p: { quantidade?: number | null; produto?: string | null }): number {
   const q = Number(p.quantidade) || 0;
