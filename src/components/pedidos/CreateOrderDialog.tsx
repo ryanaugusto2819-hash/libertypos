@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useCountry, countryConfig } from "@/contexts/CountryContext";
-import { todayInSaoPaulo } from "@/lib/formatters";
+import { hojeDoPais } from "@/lib/formatters";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -85,7 +85,7 @@ export function CreateOrderDialog({ open, onOpenChange, onSave }: CreateOrderDia
   const normalize = (v: string) => (v || "").replace(/\D/g, "");
 
   const proceedSave = () => {
-    const todaySP = todayInSaoPaulo();
+    const todaySP = hojeDoPais(country);
 
     onSave({
       nome: form.nome,

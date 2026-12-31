@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { CalendarIcon, Loader2, Package, ShoppingBag, Wallet, ArrowLeftRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { formatCurrency, formatValorPedido, setActivePais, todayInSaoPaulo } from "@/lib/formatters";
+import { formatCurrency, formatValorPedido, hojeDoPais, setActivePais } from "@/lib/formatters";
 import { useCountry, countryConfig } from "@/contexts/CountryContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { OwnerFilter, OwnerFilterValue } from "@/components/OwnerFilter";
@@ -109,7 +109,7 @@ const Dashboard = () => {
     return () => { vivo = false; };
   }, [country]);
 
-  const hoje = todayInSaoPaulo();
+  const hoje = hojeDoPais(country);
 
   const nomeProduto = (texto: string) => nomeBase(texto, produtos);
   const produtosUnicos = useMemo(

@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
 import { Pedido, StatusPagamento, StatusEnvio, StatusCobranca } from "@/types/pedido";
-import { formatCurrency, formatDate, parseLocalDate, statusPagamentoConfig, statusEnvioConfig, statusCobrancaConfig, setActivePais, statusEnvioDoPais, labelStatusEnvio, todayInSaoPaulo } from "@/lib/formatters";
+import { formatCurrency, formatDate, parseLocalDate, statusPagamentoConfig, statusEnvioConfig, statusCobrancaConfig, setActivePais, statusEnvioDoPais, labelStatusEnvio, hojeDoPais } from "@/lib/formatters";
 import { CreateOrderDialog } from "@/components/pedidos/CreateOrderDialog";
 import { PaymentDialog } from "@/components/pedidos/PaymentDialog";
 import { cn } from "@/lib/utils";
@@ -236,7 +236,7 @@ const Pedidos = () => {
     let dateLo: Date | null = null;
     let dateHi: Date | null = null;
     if (dateFilter !== "todos") {
-      const todaySP = todayInSaoPaulo();
+      const todaySP = hojeDoPais(country);
       const spDate = (dateStr: string, time: "start" | "end") =>
         new Date(`${dateStr}T${time === "start" ? "00:00:00.000" : "23:59:59.999"}-03:00`);
       const subtractDays = (dateStr: string, n: number): string => {

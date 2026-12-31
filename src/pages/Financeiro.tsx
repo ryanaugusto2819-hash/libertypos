@@ -15,13 +15,14 @@ import { cn } from "@/lib/utils";
 import { type Periodo, somaDias } from "@/components/dashboard/metrics";
 import {
   type Categoria, type Lancamento, type Pais, type PedidoFin, type TipoLanc, MOEDA, calcularResumo, carregarCategorias,
-  carregarLancamentos, carregarPedidos, carregarTaxa, dataBR, formatarMoeda, hojeSP, taxaRealHistorica,
+  carregarLancamentos, carregarPedidos, carregarTaxa, dataBR, formatarMoeda, taxaRealHistorica,
 } from "@/lib/financeiro";
 import { Resumo } from "@/components/financeiro/Resumo";
 import { Movimentos } from "@/components/financeiro/Movimentos";
 import { MovimentoDialog } from "@/components/financeiro/MovimentoDialog";
 import { Configuracoes } from "@/components/financeiro/Configuracoes";
 import { MoedaToggle, mxnParaReais, useVerEmReais } from "@/components/MoedaToggle";
+import { hojeDoPais } from "@/lib/formatters";
 
 type Aba = "resumo" | "entradas" | "saidas" | "config";
 type Filtro = "hoje" | "ontem" | "7" | "30" | "mes" | "mes_passado" | "90" | "ano" | "custom";
@@ -109,7 +110,7 @@ const Financeiro = () => {
     recarregar();
   }, [isAdmin, recarregar]);
 
-  const hoje = hojeSP();
+  const hoje = hojeDoPais(pais);
   const periodo = useMemo(() => calcularPeriodo(filtro, hoje, ini, fim), [filtro, hoje, ini, fim]);
   const resumo = useMemo(() => calcularResumo(lancs, pedidos, categorias, periodo, taxa), [lancs, pedidos, categorias, periodo, taxa]);
   const taxaReal = useMemo(() => taxaRealHistorica(pedidos, hoje), [pedidos, hoje]);

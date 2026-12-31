@@ -97,6 +97,14 @@ export function nowInSaoPaulo(): Date {
 /**
  * Returns today's date string (YYYY-MM-DD) in São Paulo timezone
  */
+/** Fuso de cada operação: o dia do pedido é o dia no país da venda. */
+export const FUSO_PAIS: Record<string, string> = { MX: "America/Mexico_City", BR: "America/Sao_Paulo" };
+
+/** Data de hoje (AAAA-MM-DD) no país: México no horário do México, Brasil no de Brasília. */
+export function hojeDoPais(pais?: string | null): string {
+  return new Date().toLocaleDateString("sv-SE", { timeZone: FUSO_PAIS[pais ?? ""] ?? "America/Sao_Paulo" });
+}
+
 export function todayInSaoPaulo(): string {
   // sv-SE locale always returns "YYYY-MM-DD" — same format used when saving data_pagamento
   return new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
@@ -164,8 +172,8 @@ export function labelStatusEnvio(status: StatusEnvio, pais: string): string {
 }
 
 // A previsão passou e o pedido ainda não foi entregue, retirado, devolvido nem cancelado
-export function entregaAtrasada(p: { previsao_entrega?: string | null; status_envio: StatusEnvio }): boolean {
-  return !!p.previsao_entrega && p.previsao_entrega < todayInSaoPaulo() &&
+export function entregaAtrasada(p: { previsao_entrega?: string | null; status_envio: StatusEnvio; pais?: string | null }): boolean {
+  return !!p.previsao_entrega && p.previsao_entrega < hojeDoPais(p.pais) &&
     !["entregue", "retirado", "a retirar", "aguardando retirada", "em devolução", "devolvido", "cancelado"].includes(p.status_envio);
 }
 

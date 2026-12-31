@@ -10,9 +10,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   type Categoria, type Lancamento, type Pais, type PedidoFin, type TipoLanc, MOEDA, PLATAFORMAS, dataBR, formatarMoeda,
-  hojeSP, salvarLancamento,
+  salvarLancamento,
 } from "@/lib/financeiro";
 import { useProdutos } from "@/lib/produtos";
+import { hojeDoPais } from "@/lib/formatters";
 
 export function MovimentoDialog({ aberto, tipo, inicial, pais, categorias, pedidos, onFechar, onSalvo }: {
   aberto: boolean;
@@ -25,7 +26,7 @@ export function MovimentoDialog({ aberto, tipo, inicial, pais, categorias, pedid
   onSalvo: () => void;
 }) {
   const cats = categorias.filter((c) => c.tipo === tipo && (c.ativo || c.id === inicial?.categoria_id));
-  const [data, setData] = useState(hojeSP());
+  const [data, setData] = useState(hojeDoPais(pais));
   const [valor, setValor] = useState("");
   const [descricao, setDescricao] = useState("");
   const [categoria, setCategoria] = useState<string>("");
@@ -39,7 +40,7 @@ export function MovimentoDialog({ aberto, tipo, inicial, pais, categorias, pedid
 
   useEffect(() => {
     if (!aberto) return;
-    setData(inicial?.data ?? hojeSP());
+    setData(inicial?.data ?? hojeDoPais(pais));
     setValor(inicial ? String(inicial.valor).replace(".", ",") : "");
     setDescricao(inicial?.descricao ?? "");
     setCategoria(inicial?.categoria_id ?? cats[0]?.id ?? "");
