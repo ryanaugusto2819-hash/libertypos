@@ -227,6 +227,10 @@ export const FERRAMENTAS = [
         vendedor: { type: "string" },
         plataforma: { type: "string" },
         observacoes: { type: "string" },
+        data_entrada: {
+          type: "string",
+          description: "Data da venda (AAAA-MM-DD), ex.: o sold_at da LEONA. Sem ela, usa a data de hoje no fuso do país.",
+        },
       },
       required: ["nome"],
       additionalProperties: false,
@@ -794,6 +798,8 @@ async function executar(db: Db, nome: string, args: Row): Promise<unknown> {
         plataforma: texto(args, "plataforma", false, 100) ?? "",
         observacoes: texto(args, "observacoes", false, 2000) ?? "",
       };
+      const dataVenda = data(args, "data_entrada");
+      if (dataVenda) dados.data_entrada = dataVenda;
       if (dados.telefone) {
         const existente = await db.pedidoPorTelefone(dados.telefone as string, p);
         if (existente) return { duplicado: true, mensagem: "Já existe pedido com esse telefone nesse país.", pedido: resumir(existente) };
@@ -1102,7 +1108,7 @@ export async function tratarMensagem(db: Db, msg: Msg): Promise<unknown | null> 
         result: {
           protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[0],
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "libertypos", title: "LibertyPOS", version: "1.6.0" },
+          serverInfo: { name: "libertypos", title: "LibertyPOS", version: "1.6.1" },
           instructions: INSTRUCOES,
         },
       };
